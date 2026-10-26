@@ -1,0 +1,20 @@
+{
+  "short_name": "HManager",
+  "name": "Huawei Manager PC - REMiX_KSA",
+  "description": "إدارة وتثبيت ترددات راوترات هواوي 4G و 5G للكمبيوتر",
+  "icons": [
+    {
+      "src": "/assets/icon.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#0f172a",
+  "theme_color": "#0e7490",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ar",
+  "dir": "rtl"
+}

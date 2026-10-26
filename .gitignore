@@ -1,0 +1,25 @@
+# Dependencies & Build
+node_modules/
+dist/
+dist-ssr/
+*.local
+backups/
+
+# Extracted and binaries
+apk_extracted/
+*.apk
+*.zip
+
+# Logs & temp
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
