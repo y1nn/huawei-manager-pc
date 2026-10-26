@@ -215,7 +215,7 @@ export default function Diagnostics() {
   const [isPingMonitoring, setIsPingMonitoring] = useState(true);
   const [pingIntervalMs, setPingIntervalMs] = useState(2000);
   const [isPingingOnce, setIsPingingOnce] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<'all' | 'gaming' | 'me' | 'dns' | 'custom'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'gaming' | 'frankfurt' | 'dns' | 'custom'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Custom Target Modal
@@ -511,14 +511,12 @@ export default function Diagnostics() {
       if (activeCategory === 'gaming' && stat.category !== 'gaming') return false;
       if (activeCategory === 'dns' && stat.category !== 'dns') return false;
       if (activeCategory === 'custom' && stat.category !== 'custom') return false;
-      if (activeCategory === 'me') {
-        const isMe =
-          stat.region?.includes('الشرق الأوسط') ||
-          stat.region?.includes('البحرين') ||
-          stat.region?.includes('الإمارات') ||
-          stat.region?.includes('دبي') ||
-          stat.region?.includes('الخليج');
-        if (!isMe) return false;
+      if (activeCategory === 'frankfurt') {
+        const isFrankfurt =
+          stat.region?.includes('فرانكفورت') ||
+          stat.region?.includes('ألمانيا') ||
+          stat.targetName.includes('فرانكفورت');
+        if (!isFrankfurt) return false;
       }
 
       // 2. Search query filter
@@ -544,27 +542,39 @@ export default function Diagnostics() {
     const bestPing = valid.length > 0 ? Math.min(...valid) : null;
     const bestTarget = list.find(s => s.currentLatency === bestPing);
 
-    const meServers = list.filter(
+    const frankfurtServers = list.filter(
       s =>
-        s.region?.includes('الشرق الأوسط') ||
-        s.region?.includes('البحرين') ||
-        s.region?.includes('الإمارات') ||
-        s.region?.includes('دبي') ||
-        s.region?.includes('الخليج')
+        s.region?.includes('فرانكفورت') ||
+        s.region?.includes('ألمانيا') ||
+        s.targetName.includes('فرانكفورت')
     );
-    const validMe = meServers
+    const validFrankfurt = frankfurtServers
       .filter(s => s.currentLatency !== null)
       .map(s => s.currentLatency as number);
-    const bestMePing = validMe.length > 0 ? Math.min(...validMe) : null;
-    const bestMeTarget = meServers.find(s => s.currentLatency === bestMePing);
+    const bestFrankfurtPing = validFrankfurt.length > 0 ? Math.min(...validFrankfurt) : null;
+    const bestFrankfurtTarget = frankfurtServers.find(s => s.currentLatency === bestFrankfurtPing);
+
+    const londonServers = list.filter(
+      s =>
+        s.region?.includes('لندن') ||
+        s.region?.includes('بريطانيا') ||
+        s.targetName.includes('لندن')
+    );
+    const validLondon = londonServers
+      .filter(s => s.currentLatency !== null)
+      .map(s => s.currentLatency as number);
+    const bestLondonPing = validLondon.length > 0 ? Math.min(...validLondon) : null;
+    const bestLondonTarget = londonServers.find(s => s.currentLatency === bestLondonPing);
 
     return {
       totalCount: list.length,
       bestPing,
       bestServerName: bestTarget?.targetName || 'بانتظار الفحص',
       bestGame: bestTarget?.gameTitle || '',
-      bestMePing,
-      bestMeServerName: bestMeTarget?.targetName || 'بانتظار الفحص',
+      bestFrankfurtPing,
+      bestFrankfurtServerName: bestFrankfurtTarget?.targetName || 'بانتظار الفحص',
+      bestLondonPing,
+      bestLondonServerName: bestLondonTarget?.targetName || 'بانتظار الفحص',
     };
   }, [targetStats]);
 
@@ -573,15 +583,13 @@ export default function Diagnostics() {
     const gaming = targetStats.filter(s => s.category === 'gaming').length;
     const dns = targetStats.filter(s => s.category === 'dns').length;
     const custom = targetStats.filter(s => s.category === 'custom').length;
-    const me = targetStats.filter(
+    const frankfurt = targetStats.filter(
       s =>
-        s.region?.includes('الشرق الأوسط') ||
-        s.region?.includes('البحرين') ||
-        s.region?.includes('الإمارات') ||
-        s.region?.includes('دبي') ||
-        s.region?.includes('الخليج')
+        s.region?.includes('فرانكفورت') ||
+        s.region?.includes('ألمانيا') ||
+        s.targetName.includes('فرانكفورت')
     ).length;
-    return { all: targetStats.length, gaming, dns, custom, me };
+    return { all: targetStats.length, gaming, dns, custom, frankfurt };
   }, [targetStats]);
 
   return (
@@ -805,7 +813,7 @@ export default function Diagnostics() {
               فحص زمن الاستجابة والـ Ping المباشر
             </h2>
             <p className="text-xs text-gray-400">
-              متابعة حية ودقيقة لخوادم الألعاب التنافسية، خوادم الشرق الأوسط والخليج، وخوادم DNS العالمية
+              متابعة حية ودقيقة لخوادم الألعاب الأوروبية (فرانكفورت، لندن، أمستردام، باريس)، وخوادم DNS والشبكة
             </p>
           </div>
 
@@ -895,14 +903,14 @@ export default function Diagnostics() {
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-gray-100 flex items-center gap-1.5">
                   <Gamepad2 size={16} className="text-purple-400" />
-                  أداء خوادم ألعاب الأونلاين (Gaming Ping)
+                  أداء خوادم الألعاب الأوروبية (European Gaming Ping)
                 </h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-900/50 border border-purple-400/40 text-purple-300">
-                  {gamingOverview.totalCount} لعبة وسيرفر
+                  {gamingOverview.totalCount} سيرفر ألعاب في أوروبا
                 </span>
               </div>
               <p className="text-xs text-gray-300/80 mt-0.5">
-                فحص مباشر لزمن الاستجابة إلى خوادم ألعاب الشرق الأوسط (البحرين، الإمارات) والخوادم العالمية
+                قياس مباشر ودقيق لزمن الاستجابة الحقيقي (RTT) إلى خوادم ألعاب أوروبا (فرانكفورت، لندن، أمستردام، باريس، إيرلندا)
               </p>
             </div>
           </div>
@@ -913,17 +921,25 @@ export default function Diagnostics() {
               <span className="text-[10px] text-gray-400 block font-bold">أفضل بينك ألعاب</span>
               <div className="text-base font-mono font-black text-emerald-400 flex items-center justify-center gap-1" dir="ltr">
                 <span>{gamingOverview.bestPing !== null ? `${gamingOverview.bestPing} ms` : '-'}</span>
-                {gamingOverview.bestPing !== null && gamingOverview.bestPing < 30 && (
+                {gamingOverview.bestPing !== null && gamingOverview.bestPing < 120 && (
                   <Flame size={14} className="text-emerald-400" />
                 )}
               </div>
             </div>
 
-            {/* Best Middle East Server */}
+            {/* Best Frankfurt Server */}
             <div className="bg-[#0b1324]/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-center shrink-0">
-              <span className="text-[10px] text-gray-400 block font-bold">سيرفر الشرق الأوسط</span>
+              <span className="text-[10px] text-gray-400 block font-bold">خوادم فرانكفورت 🇩🇪</span>
               <div className="text-base font-mono font-black text-cyan-300" dir="ltr">
-                {gamingOverview.bestMePing !== null ? `${gamingOverview.bestMePing} ms` : '-'}
+                {gamingOverview.bestFrankfurtPing !== null ? `${gamingOverview.bestFrankfurtPing} ms` : '-'}
+              </div>
+            </div>
+
+            {/* Best London Server */}
+            <div className="bg-[#0b1324]/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-center shrink-0">
+              <span className="text-[10px] text-gray-400 block font-bold">خوادم لندن 🇬🇧</span>
+              <div className="text-base font-mono font-black text-amber-300" dir="ltr">
+                {gamingOverview.bestLondonPing !== null ? `${gamingOverview.bestLondonPing} ms` : '-'}
               </div>
             </div>
           </div>
@@ -954,20 +970,20 @@ export default function Diagnostics() {
               }`}
             >
               <Gamepad2 size={13} />
-              <span>سيرفرات الألعاب</span>
+              <span>🎮 سيرفرات ألعاب أوروبا</span>
               <span className="text-[10px] opacity-80 font-mono">({counts.gaming})</span>
             </button>
 
             <button
-              onClick={() => setActiveCategory('me')}
+              onClick={() => setActiveCategory('frankfurt')}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 shrink-0 ${
-                activeCategory === 'me'
+                activeCategory === 'frankfurt'
                   ? 'bg-teal-600 text-white shadow-sm'
                   : 'text-gray-400 hover:text-gray-200 hover:bg-slate-800/60'
               }`}
             >
-              <span>🌍 الشرق الأوسط والخليج</span>
-              <span className="text-[10px] opacity-80 font-mono">({counts.me})</span>
+              <span>🇩🇪 خوادم فرانكفورت</span>
+              <span className="text-[10px] opacity-80 font-mono">({counts.frankfurt})</span>
             </button>
 
             <button

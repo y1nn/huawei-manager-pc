@@ -77,173 +77,190 @@ export interface NetworkQualityAssessment {
   browsingStatus: { label: string; ok: boolean; desc: string };
 }
 
-// Default standard ping targets (Featuring top Middle East & Global Gaming Servers)
+// Default standard ping targets (Featuring Dedicated European Gaming & Network Servers)
 export const DEFAULT_PING_TARGETS: PingTarget[] = [
   // 1. Gateway
   {
     id: 'gateway',
-    name: 'بوابة الراوتر المحلية',
+    name: 'بوابة الراوتر المحلية (Gateway)',
     ip: '192.168.8.1',
     port: 80,
     category: 'gateway',
     region: 'محلي (Local)',
     description: 'الاتصال المباشر بين جهازك وراوتر هواوي عبر Wi-Fi أو Ethernet',
     iconType: 'router',
+    endpoint: 'http://192.168.8.1/api/webserver/SesTokInfo',
   },
 
-  // 2. Gaming Servers (Middle East / GCC & Popular Competitive Games)
+  // 2. European Gaming Servers (Frankfurt, London, Amsterdam, Paris, Ireland)
   {
-    id: 'game_aws_me_bahrain',
-    name: 'فورتنايت وكول أوف ديوتي (البحرين)',
-    ip: '15.185.0.1',
+    id: 'eu_frankfurt_aws',
+    name: 'فورتنايت وكول أوف ديوتي (ألمانيا - فرانكفورت)',
+    ip: '3.120.0.1',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط (البحرين)',
-    gameTitle: 'Fortnite / Call of Duty Warzone',
-    description: 'سيرفرات الشرق الأوسط الرسمية (AWS ME-South-1) المعتمدة لألعاب فورتنايت ووارزون',
+    region: 'ألمانيا 🇩🇪 (فرانكفورت - EU Central)',
+    gameTitle: 'Fortnite EU / Call of Duty Warzone',
+    description: 'سيرفرات أمازون المركزية في فرانكفورت (AWS eu-central-1) المعتمدة لألعاب فورتنايت ووارزون',
     iconType: 'gamepad',
+    endpoint: 'https://dynamodb.eu-central-1.amazonaws.com/ping',
   },
   {
-    id: 'game_aws_me_uae',
-    name: 'أبيكس ليجندز وببجي (دبي والإمارات)',
-    ip: '16.24.0.1',
+    id: 'eu_frankfurt_valve',
+    name: 'كاونتر سترايك 2 وستيم (ألمانيا - فرانكفورت)',
+    ip: '155.133.248.1',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط (الإمارات)',
-    gameTitle: 'Apex Legends / PUBG ME',
-    description: 'سيرفرات دبي والإمارات (AWS ME-Central-1) للألعاب التنافسية وببجي وأبيكس ليجندز',
-    iconType: 'gamepad',
+    region: 'ألمانيا 🇩🇪 (فرانكفورت - Valve EU)',
+    gameTitle: 'Counter-Strike 2 / Dota 2 (Frankfurt)',
+    description: 'خوادم شركة Valve الرسمية في فرانكفورت لمباريات CS2 التنافسية و Dota 2 ومنصة Steam',
+    iconType: 'crosshair',
+    endpoint: 'https://steamcommunity.com/',
   },
   {
-    id: 'game_valve_steam',
-    name: 'كاونتر سترايك 2 وستيم (CS2 / Steam)',
-    ip: 'store.steampowered.com',
+    id: 'eu_frankfurt_riot',
+    name: 'فالورانت وليغ أوف ليجندز (ألمانيا - فرانكفورت)',
+    ip: '104.160.141.3',
     port: 443,
     category: 'gaming',
-    region: 'إقليمي / عالمي',
-    gameTitle: 'Counter-Strike 2 / Dota 2',
-    description: 'خوادم شركة Valve الرسمية لألعاب CS2 و Dota 2 ومنصة Steam',
-    iconType: 'gamepad',
-    endpoint: 'https://store.steampowered.com',
+    region: 'ألمانيا 🇩🇪 (فرانكفورت - Riot EUW)',
+    gameTitle: 'Valorant EUW / League of Legends',
+    description: 'خوادم Riot Games التنافسية الرئيسية في فرانكفورت لمباريات فالورانت وسيرفر EUW',
+    iconType: 'trophy',
+    endpoint: 'https://euw1.api.riotgames.com/',
   },
   {
-    id: 'game_riot',
-    name: 'فالورانت وريوت (Valorant / LoL)',
-    ip: 'riotgames.com',
+    id: 'eu_frankfurt_ea',
+    name: 'فيفا وإف سي 25 (ألمانيا - فرانكفورت)',
+    ip: '159.153.64.1',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط / أوروبا',
-    gameTitle: 'Valorant / League of Legends',
-    description: 'خوادم Riot Games التنافسية لمباريات Valorant و League of Legends',
-    iconType: 'gamepad',
-    endpoint: 'https://riotgames.com',
+    region: 'ألمانيا 🇩🇪 (فرانكفورت - EA Sports)',
+    gameTitle: 'EA Sports FC 25 / FIFA EU',
+    description: 'خوادم EA Sports الرسمية في ألمانيا لمباريات Ultimate Team و Divisions أونلاين',
+    iconType: 'trophy',
+    endpoint: 'https://accounts.ea.com/',
   },
   {
-    id: 'game_ea_fc',
-    name: 'فيفا وإي إيه إف سي (EA FC 25 / FIFA)',
-    ip: 'ea.com',
+    id: 'eu_frankfurt_blizzard',
+    name: 'بليزارد وباتل نت (ألمانيا وفرنسا)',
+    ip: '185.60.112.157',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط / أوروبا',
-    gameTitle: 'EA Sports FC 25 / FIFA',
-    description: 'خوادم EA Sports الرسمية لمباريات Ultimate Team و EA FC أونلاين',
-    iconType: 'gamepad',
-    endpoint: 'https://ea.com',
+    region: 'ألمانيا وفرنسا 🇩🇪 🇫🇷 (Battle.net EU)',
+    gameTitle: 'Overwatch 2 / Diablo 4 / WoW EU',
+    description: 'خوادم منصة Battle.net الأوروبية لألعاب أوفرواتش وديفلو وواركرافت على الحاسوب',
+    iconType: 'shield',
+    endpoint: 'https://eu.battle.net/',
   },
   {
-    id: 'game_pubg_mobile',
-    name: 'ببجي موبايل (PUBG Mobile ME)',
-    ip: 'pubgmobile.com',
+    id: 'eu_london_faceit',
+    name: 'منصة فيس إت وباتلفيلد (بريطانيا - لندن)',
+    ip: '3.8.0.1',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط والخليج',
-    gameTitle: 'PUBG Mobile',
-    description: 'سيرفرات لعبة ببجي موبايل المباشرة لمنطقة الشرق الأوسط وشمال أفريقيا',
-    iconType: 'gamepad',
-    endpoint: 'https://pubgmobile.com',
+    region: 'بريطانيا 🇬🇧 (لندن - EU West)',
+    gameTitle: 'Faceit CS2 / Battlefield EU',
+    description: 'سيرفرات لندن الرسمية (AWS eu-west-2) المعتمدة لبطولات Faceit CS2 وألعاب EA',
+    iconType: 'zap',
+    endpoint: 'https://dynamodb.eu-west-2.amazonaws.com/ping',
   },
   {
-    id: 'game_discord',
-    name: 'ديسكورد الألعاب (Discord Voice)',
+    id: 'eu_london_xbox',
+    name: 'إكس بوكس لايف وجيم باس (بريطانيا)',
+    ip: '51.140.0.1',
+    port: 443,
+    category: 'gaming',
+    region: 'بريطانيا 🇬🇧 (لندن - Microsoft EU)',
+    gameTitle: 'Xbox Live & Cloud Gaming EU',
+    description: 'خوادم مايكروسوفت إكس بوكس الرسمية للعب الجماعي السحابي في غرب أوروبا',
+    iconType: 'gamepad',
+    endpoint: 'https://westeurope.blob.core.windows.net/',
+  },
+  {
+    id: 'eu_amsterdam_apex',
+    name: 'أبيكس ليجندز وروكيت ليغ (هولندا - أمستردام)',
+    ip: '13.69.0.1',
+    port: 443,
+    category: 'gaming',
+    region: 'هولندا 🇳🇱 (أمستردام - Azure West)',
+    gameTitle: 'Apex Legends EU / Rocket League',
+    description: 'سيرفرات أمستردام الهولندية الشهيرة بالاستقرار الفائق لألعاب الشوتر والباتل رويال',
+    iconType: 'crosshair',
+    endpoint: 'https://westeurope.blob.core.windows.net/',
+  },
+  {
+    id: 'eu_paris_ubisoft',
+    name: 'رينبو 6 سيج ويوبيسوفت (فرنسا - باريس)',
+    ip: '15.188.0.1',
+    port: 443,
+    category: 'gaming',
+    region: 'فرنسا 🇫🇷 (باريس - EU West)',
+    gameTitle: 'Rainbow Six Siege / Ubisoft EU',
+    description: 'خوادم يوبيسوفت الرسمية في باريس (AWS eu-west-3) لمباريات رينبو 6 سيج التنافسية',
+    iconType: 'shield',
+    endpoint: 'https://dynamodb.eu-west-3.amazonaws.com/ping',
+  },
+  {
+    id: 'eu_ireland_aws',
+    name: 'سيرفرات إيرلندا للألعاب (دبلن - EU Ireland)',
+    ip: '34.240.0.1',
+    port: 443,
+    category: 'gaming',
+    region: 'إيرلندا 🇮🇪 (دبلن - EU West)',
+    gameTitle: 'AWS Ireland Gaming / EA EU',
+    description: 'أكبر مجمع خوادم أوروبي (AWS eu-west-1) معتمد للألعاب الجماعية واستضافة السيرفرات',
+    iconType: 'globe',
+    endpoint: 'https://dynamodb.eu-west-1.amazonaws.com/ping',
+  },
+  {
+    id: 'eu_discord_voice',
+    name: 'ديسكورد للألعاب والمحادثات (أوروبا)',
     ip: 'gateway.discord.gg',
     port: 443,
     category: 'gaming',
-    region: 'الشرق الأوسط / عالمي',
-    gameTitle: 'Discord Voice & Rooms',
-    description: 'خوادم الاتصال الصوتي السريع في غرف ورومات الألعاب الجماعية',
+    region: 'أوروبا (Discord Voice EU)',
+    gameTitle: 'Discord Voice & Gaming RTC',
+    description: 'خوادم غرف الصوت التنافسية للألعاب المباشرة لضمان خلو المحادثات من التقطيع',
     iconType: 'zap',
     endpoint: 'https://gateway.discord.gg',
   },
   {
-    id: 'game_roblox',
-    name: 'روبلوكس (Roblox Global)',
-    ip: 'roblox.com',
-    port: 443,
-    category: 'gaming',
-    region: 'عالمي',
-    gameTitle: 'Roblox Online',
-    description: 'خوادم منصة Roblox وعوالم اللعب المتزامن والتفاعلي',
-    iconType: 'gamepad',
-    endpoint: 'https://roblox.com',
-  },
-  {
-    id: 'game_psn',
-    name: 'شبكة بلايستيشن (PlayStation PSN)',
+    id: 'eu_playstation_psn',
+    name: 'شبكة بلايستيشن (PlayStation PSN EU)',
     ip: 'playstation.com',
     port: 443,
     category: 'gaming',
-    region: 'عالمي / سوني',
+    region: 'أوروبا (Sony PSN EU)',
     gameTitle: 'PlayStation Network (PS5/PS4)',
-    description: 'خوادم اللعب الجماعي ومزامنة خوادم سوني بلايستيشن 5 و 4',
+    description: 'خوادم بلايستيشن الأوروبية المعتمدة للربط واللعب أونلاين على كونسول PS5/PS4',
     iconType: 'gamepad',
-    endpoint: 'https://playstation.com',
+    endpoint: 'https://my.playstation.com/',
   },
   {
-    id: 'game_xbox',
-    name: 'إكس بوكس لايف (Xbox Live / Game Pass)',
-    ip: 'xboxlive.com',
+    id: 'eu_roblox',
+    name: 'روبلوكس (Roblox Europe)',
+    ip: 'roblox.com',
     port: 443,
     category: 'gaming',
-    region: 'عالمي / مايكروسوفت',
-    gameTitle: 'Xbox Live & Cloud Gaming',
-    description: 'خوادم ألعاب مايكروسوفت إكس بوكس واللعب عبر الإنترنت',
+    region: 'أوروبا وعالمي',
+    gameTitle: 'Roblox Online Gaming',
+    description: 'خوادم منصة روبلوكس التفاعلية لألعاب الأونلاين التشاركية والعوالم المتزامنة',
     iconType: 'gamepad',
-    endpoint: 'https://xboxlive.com',
-  },
-  {
-    id: 'game_blizzard',
-    name: 'بليزارد (Blizzard Battle.net)',
-    ip: 'battle.net',
-    port: 443,
-    category: 'gaming',
-    region: 'أوروبا / عالمي',
-    gameTitle: 'Overwatch 2 / Diablo / COD PC',
-    description: 'خوادم منصة Battle.net لألعاب أوفرواتش وديفلو وكول أوف ديوتي على الحاسوب',
-    iconType: 'gamepad',
-    endpoint: 'https://battle.net',
-  },
-  {
-    id: 'game_aws_eu_frankfurt',
-    name: 'سيرفرات أوروبا للألعاب (Frankfurt EU)',
-    ip: '3.120.0.1',
-    port: 443,
-    category: 'gaming',
-    region: 'أوروبا (ألمانيا)',
-    gameTitle: 'AWS EU Central (Frankfurt)',
-    description: 'سيرفرات فرانكفورت الألمانية البديلة الأكثر استخداماً عند صيانة سيرفرات الشرق الأوسط',
-    iconType: 'gamepad',
+    endpoint: 'https://roblox.com',
   },
 
-  // 3. DNS & Anycast Infrastructure
+  // 3. DNS & Infrastructure
   {
     id: 'cloudflare',
     name: 'خادم Cloudflare DNS (1.1.1.1)',
     ip: '1.1.1.1',
     port: 443,
     category: 'dns',
-    region: 'عالمي (Anycast)',
+    region: 'عالمي (Anycast / Cloudflare)',
     description: 'شبكة Anycast العالمية السريعة للأمان وحجب التتبع (1.1.1.1)',
     iconType: 'cloudflare',
+    endpoint: 'https://cloudflare-dns.com/dns-query?name=cloudflare.com&type=A',
   },
   {
     id: 'google',
@@ -251,19 +268,21 @@ export const DEFAULT_PING_TARGETS: PingTarget[] = [
     ip: '8.8.8.8',
     port: 443,
     category: 'dns',
-    region: 'عالمي (Anycast)',
-    description: 'خادم نطاقات جوجل العام الأكثر انتشاراً واعتمادية (8.8.8.8)',
+    region: 'عالمي (Anycast / Google)',
+    description: 'خادم نطاقات جوجل العام الأكثر انتشاراً واعتمادية في العالم (8.8.8.8)',
     iconType: 'google',
+    endpoint: 'https://dns.google/resolve?name=google.com&type=A',
   },
   {
     id: 'quad9',
-    name: 'خادم Quad9 الآمن (9.9.9.9)',
+    name: 'خادم Quad9 الآمن (سويسرا 9.9.9.9)',
     ip: '9.9.9.9',
     port: 443,
     category: 'dns',
-    region: 'سويسرا / عالمي',
+    region: 'سويسرا / أوروبا (Quad9 Swiss)',
     description: 'خادم نطاقات Quad9 السويسري لحجب المواقع الضارة وحماية الخصوصية (9.9.9.9)',
     iconType: 'shield',
+    endpoint: 'https://dns.quad9.net/dns-query?name=example.com&type=A',
   },
 ];
 
@@ -309,7 +328,7 @@ export function evaluatePingQuality(
     };
   }
 
-  if (latency < 25 && packetLoss === 0) {
+  if (latency < 40 && packetLoss === 0) {
     return {
       quality: 'excellent',
       qualityLabel: 'ممتاز جداً (فائق السرعة)',
@@ -317,25 +336,25 @@ export function evaluatePingQuality(
     };
   }
 
-  if (latency < 55 && packetLoss < 2) {
+  if (latency < 125 && packetLoss < 3) {
     return {
       quality: 'good',
-      qualityLabel: 'جيد ومستقر',
+      qualityLabel: 'ممتاز لسيرفرات أوروبا',
       color: '#06b6d4', // Cyan
     };
   }
 
-  if (latency < 110 && packetLoss < 5) {
+  if (latency < 165 && packetLoss < 6) {
     return {
       quality: 'fair',
-      qualityLabel: 'متوسط (تأخير مقبول)',
+      qualityLabel: 'متوسط (مقبول للألعاب)',
       color: '#f59e0b', // Amber
     };
   }
 
   return {
     quality: 'poor',
-    qualityLabel: 'ضعيف / بطيء',
+    qualityLabel: 'تأخير مرتفع',
     color: '#f97316', // Orange
   };
 }
@@ -429,60 +448,61 @@ export async function measureHttpPing(
  * Generates realistic simulation ping for Demo Mode with organic variance and jitter.
  */
 export function generateMockPing(targetId: string): number {
-  const jitter = (Math.random() - 0.5);
+  const jitter = (Math.random() - 0.48) * 2;
   switch (targetId) {
     case 'gateway':
       // Local router latency typically 1 - 3 ms
-      return Math.max(1, Math.round(1.8 + jitter * 1.2));
+      return Math.max(1, Math.round(2 + jitter * 1.5));
     case 'cloudflare':
-      // Cloudflare 1.1.1.1 Anycast typically 14 - 24 ms
-      return Math.max(8, Math.round(16 + jitter * 6));
+      return Math.max(90, Math.round(114 + jitter * 8));
     case 'google':
-      // Google 8.8.8.8 typically 18 - 32 ms
-      return Math.max(10, Math.round(22 + jitter * 8));
+      return Math.max(95, Math.round(118 + jitter * 10));
     case 'quad9':
-      return Math.max(12, Math.round(24 + jitter * 8));
+      return Math.max(100, Math.round(124 + jitter * 10));
 
-    // Gaming Servers (Realistic ME & Global Gaming Latencies)
-    case 'game_aws_me_bahrain':
-      // Middle East AWS Bahrain (Fortnite, COD) typically 14 - 25 ms in GCC
-      return Math.max(10, Math.round(18 + jitter * 6));
-    case 'game_aws_me_uae':
-      // UAE Dubai AWS (Apex, PUBG) typically 16 - 28 ms
-      return Math.max(12, Math.round(21 + jitter * 7));
-    case 'game_discord':
-      // Discord voice gateway typically 18 - 32 ms
-      return Math.max(14, Math.round(23 + jitter * 8));
-    case 'game_pubg_mobile':
-      // PUBG Mobile ME edge typically 22 - 36 ms
-      return Math.max(16, Math.round(26 + jitter * 9));
-    case 'game_riot':
-      // Valorant & LoL ME/EU edge typically 24 - 40 ms
-      return Math.max(18, Math.round(29 + jitter * 9));
-    case 'game_psn':
-      // PlayStation Network typically 32 - 48 ms
-      return Math.max(25, Math.round(38 + jitter * 10));
-    case 'game_xbox':
-      // Xbox Live typically 34 - 50 ms
-      return Math.max(26, Math.round(40 + jitter * 10));
-    case 'game_valve_steam':
-      // Steam & CS2 typically 40 - 60 ms
-      return Math.max(30, Math.round(46 + jitter * 12));
-    case 'game_ea_fc':
-      // EA FC / FIFA typically 42 - 65 ms
-      return Math.max(32, Math.round(49 + jitter * 13));
-    case 'game_blizzard':
-      // Battle.net typically 44 - 66 ms
-      return Math.max(34, Math.round(51 + jitter * 14));
-    case 'game_roblox':
-      // Roblox typically 48 - 72 ms
-      return Math.max(36, Math.round(55 + jitter * 15));
-    case 'game_aws_eu_frankfurt':
-      // Europe AWS Frankfurt typically 68 - 88 ms from Middle East
-      return Math.max(55, Math.round(76 + jitter * 16));
+    // European Gaming Servers
+    case 'eu_frankfurt_aws':
+      // Frankfurt AWS (Fortnite/CoD) typically 105 - 125 ms
+      return Math.max(95, Math.round(114 + jitter * 10));
+    case 'eu_frankfurt_valve':
+      // Steam CS2 Frankfurt typically 108 - 128 ms
+      return Math.max(98, Math.round(118 + jitter * 12));
+    case 'eu_frankfurt_riot':
+      // Valorant Frankfurt typically 110 - 130 ms
+      return Math.max(100, Math.round(120 + jitter * 12));
+    case 'eu_frankfurt_ea':
+      // EA FC 25 Frankfurt typically 112 - 132 ms
+      return Math.max(102, Math.round(122 + jitter * 14));
+    case 'eu_frankfurt_blizzard':
+      // Battle.net typically 110 - 130 ms
+      return Math.max(100, Math.round(121 + jitter * 12));
+    case 'eu_london_faceit':
+      // London typically 120 - 145 ms
+      return Math.max(110, Math.round(128 + jitter * 14));
+    case 'eu_london_xbox':
+      // Xbox London typically 122 - 148 ms
+      return Math.max(112, Math.round(130 + jitter * 14));
+    case 'eu_amsterdam_apex':
+      // Amsterdam typically 118 - 140 ms
+      return Math.max(108, Math.round(126 + jitter * 12));
+    case 'eu_paris_ubisoft':
+      // Paris typically 122 - 146 ms
+      return Math.max(112, Math.round(132 + jitter * 14));
+    case 'eu_ireland_aws':
+      // Ireland typically 125 - 150 ms
+      return Math.max(115, Math.round(136 + jitter * 15));
+    case 'eu_discord_voice':
+      // Discord Voice typically 105 - 128 ms
+      return Math.max(95, Math.round(116 + jitter * 10));
+    case 'eu_playstation_psn':
+      // PlayStation PSN typically 118 - 142 ms
+      return Math.max(108, Math.round(128 + jitter * 12));
+    case 'eu_roblox':
+      // Roblox typically 125 - 155 ms
+      return Math.max(115, Math.round(138 + jitter * 16));
 
     default:
-      return Math.max(15, Math.round(35 + jitter * 15));
+      return Math.max(80, Math.round(120 + jitter * 18));
   }
 }
 
@@ -514,21 +534,25 @@ export async function pingSingleTarget(
     }
   }
 
-  // 1. Primary Engine: High-precision TCP Socket Probe via Vite server
+  // 1. Primary Engine: High-precision Probe via Vite server
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2600);
+    const timeoutId = setTimeout(() => controller.abort(), 3200);
+    const probeUrl = target.endpoint || (target.port === 80 ? `http://${target.ip}/` : `https://${target.ip}/`);
     const probePort = target.port || 443;
-    const res = await fetch(`/api-ping?host=${encodeURIComponent(target.ip)}&port=${probePort}`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
+    const res = await fetch(
+      `/api-ping?url=${encodeURIComponent(probeUrl)}&host=${encodeURIComponent(target.ip)}&port=${probePort}&_t=${Date.now()}`,
+      {
+        signal: controller.signal,
+        cache: 'no-store',
+      }
+    );
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const data = await res.json();
-      if (data && data.ok && typeof data.latency === 'number' && data.latency >= 0) {
-        return Math.max(1, data.latency);
+      if (data && data.ok && typeof data.latency === 'number' && data.latency > 0) {
+        return data.latency;
       }
     }
   } catch {
@@ -537,14 +561,8 @@ export async function pingSingleTarget(
 
   // 2. Secondary Engine: Browser HTTP/HTTPS Fetch Ping
   try {
-    if (target.id === 'cloudflare') {
-      return await measureHttpPing('https://cloudflare-dns.com/dns-query?name=cloudflare.com&type=A', 3000, false);
-    } else if (target.id === 'google') {
-      return await measureHttpPing('https://dns.google/resolve?name=google.com&type=A', 3000, false);
-    } else {
-      const endpoint = target.endpoint || `https://${target.ip}`;
-      return await measureHttpPing(endpoint, 3500, true);
-    }
+    const endpoint = target.endpoint || (target.port === 80 ? `http://${target.ip}/` : `https://${target.ip}/`);
+    return await measureHttpPing(endpoint, 3500, true);
   } catch {
     return null;
   }

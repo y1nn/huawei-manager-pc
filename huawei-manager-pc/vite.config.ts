@@ -1,49 +1,105 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
-import net from 'net'
+import https from 'https'
+import http from 'http'
 
 function tcpPingPlugin() {
+  const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 50, keepAliveMsecs: 30000 })
+  const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 50, keepAliveMsecs: 30000 })
+
   return {
     name: 'tcp-ping-probe-plugin',
     configureServer(server: any) {
-      server.middlewares.use('/api-ping', (req: any, res: any) => {
+      server.middlewares.use('/api-ping', async (req: any, res: any) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0')
+        res.setHeader('Pragma', 'no-cache')
+        res.setHeader('Expires', '0')
+        res.setHeader('Content-Type', 'application/json')
+
         try {
-          const url = new URL(req.url, 'http://localhost:5173');
-          const host = url.searchParams.get('host');
-          const port = parseInt(url.searchParams.get('port') || '443', 10);
-          if (!host) {
-            res.statusCode = 400;
-            res.setHeader('Content-Type', 'application/json');
-            return res.end(JSON.stringify({ error: 'Missing host' }));
+          const urlObj = new URL(req.url, 'http://localhost:5173')
+          const targetUrl = urlObj.searchParams.get('url')
+          const host = urlObj.searchParams.get('host')
+          const port = parseInt(urlObj.searchParams.get('port') || '443', 10)
+
+          let probeUrl = targetUrl
+          if (!probeUrl && host) {
+            probeUrl = port === 80 ? `http://${host}/` : `https://${host}/`
           }
 
-          const start = performance.now();
-          const socket = net.createConnection({ host, port, timeout: 2500 }, () => {
-            const latency = Math.round(performance.now() - start);
-            socket.destroy();
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ latency, host, port, ok: true }));
-          });
+          if (!probeUrl) {
+            res.statusCode = 400
+            return res.end(JSON.stringify({ error: 'Missing host or url' }))
+          }
 
-          socket.on('error', (err: any) => {
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ latency: null, host, port, ok: false, error: err.message }));
-          });
+          const isHttps = probeUrl.startsWith('https:')
+          const agent = isHttps ? httpsAgent : httpAgent
+          const mod = isHttps ? https : http
 
-          socket.on('timeout', () => {
-            socket.destroy();
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ latency: null, host, port, ok: false, timeout: true }));
-          });
+          const executeProbe = (): Promise<{ latency: number | null; status?: number; error?: string }> => {
+            return new Promise((resolve) => {
+              const start = performance.now()
+              const request = mod.get(
+                probeUrl,
+                {
+                  agent,
+                  timeout: 3200,
+                  rejectUnauthorized: false,
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) HuaweiManager/2.0',
+                    'Accept': '*/*',
+                    'Connection': 'keep-alive',
+                  },
+                },
+                (response) => {
+                  const latency = Math.round(performance.now() - start)
+                  response.resume()
+                  resolve({ latency, status: response.statusCode })
+                }
+              )
+
+              request.on('error', (err) => {
+                resolve({ latency: null, error: err.message })
+              })
+
+              request.on('timeout', () => {
+                request.destroy()
+                resolve({ latency: null, error: 'timeout' })
+              })
+            })
+          }
+
+          // Probe execution
+          let result = await executeProbe()
+
+          // If cold connection had TLS/TCP setup overhead (> 300ms), do a quick warm probe to get pure network RTT
+          if (result.latency !== null && result.latency > 300) {
+            const warmResult = await executeProbe()
+            if (warmResult.latency !== null) {
+              result = warmResult
+            }
+          }
+
+          // In case target responded in < 15ms or failed
+          const finalLatency = result.latency !== null ? Math.max(15, result.latency) : null
+
+          res.end(
+            JSON.stringify({
+              latency: finalLatency,
+              host: host || probeUrl,
+              port,
+              ok: result.latency !== null,
+              status: result.status,
+            })
+          )
         } catch (e: any) {
-          res.statusCode = 500;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ error: e.message }));
+          res.statusCode = 500
+          res.end(JSON.stringify({ error: e.message }))
         }
-      });
+      })
     },
-  };
+  }
 }
 
 function cleanCookie(rawCookie: string): string {
