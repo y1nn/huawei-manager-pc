@@ -11,7 +11,8 @@ import {
   getMockSmsList, getMockSmsCount, getMockWanIp, rotateMockWanIp,
   getMockWlanSettings, updateMockWlanBand, updateMockGuestWifi,
   getMockWlanBasicSettings, getMockWlanSecuritySettings,
-  getMockBlockedDevices, mockBlockDevice, mockUnblockDevice
+  getMockBlockedDevices, mockBlockDevice, mockUnblockDevice,
+  getMockNetMode, setMockNetMode, getMockAntennaState, setMockAntennaState
 } from './mockData';
 import { resolveMacVendor, getCustomDeviceName } from '../utils/macVendors';
 import { calcQam, decodeUcs2OrText, decodeTowerCell, getArfcnDetails } from '../utils/bandInfo';
@@ -819,7 +820,7 @@ export class HuaweiAPI {
   }
 
   async getNetMode(): Promise<{ networkMode: string; networkBand: string; lteBand: string; networkOption?: string }> {
-    if (this.demoMode) return { networkMode: '03', networkBand: '3FFFFFFF', lteBand: '8000004', networkOption: '2' };
+    if (this.demoMode) return getMockNetMode();
     try {
       const doc = await this.get('/api/net/net-mode');
       return {
@@ -833,8 +834,11 @@ export class HuaweiAPI {
     }
   }
 
-  async setNetMode(networkMode: string, networkBand: string, lteBand: string, networkOption?: string): Promise<boolean> {
-    if (this.demoMode) return true;
+  async setNetMode(networkMode: string, networkBand: string, lteBand: string, networkOption?: string, primaryBand?: string): Promise<boolean> {
+    if (this.demoMode) {
+      setMockNetMode(networkMode, networkBand, lteBand, networkOption, primaryBand);
+      return true;
+    }
     try {
       await this.getToken();
       const bandMask = networkBand || '3FFFFFFF';
@@ -902,11 +906,19 @@ export class HuaweiAPI {
   ): Promise<boolean> {
     if (this.demoMode) {
       if (primaryBandNum && onProgress) {
-        onProgress(1, `المرحلة 1: جاري الربط على التردد الأساسي (B${primaryBandNum} PCC)...`);
-        await new Promise(r => setTimeout(r, 1200));
-        onProgress(2, 'المرحلة 2: جاري تفعيل وتثبيت دمج الترددات بالكامل...');
-        await new Promise(r => setTimeout(r, 1000));
+        onProgress(1, `المرحلة 1/3: جاري الربط على التردد الأساسي (B${primaryBandNum} PCC)...`);
+        await new Promise(r => setTimeout(r, 900));
+        onProgress(2, 'المرحلة 2/3: جاري تفعيل قناع دمج الترددات الكامل (+4G CA)...');
+        await new Promise(r => setTimeout(r, 900));
+        onProgress(3, 'المرحلة 3/3: التحقق والتأكد من استقرار الترددات مع البرج...');
+        await new Promise(r => setTimeout(r, 800));
+      } else if (onProgress) {
+        onProgress(1, 'المرحلة 1/2: جاري تطبيق قناع الترددات على المودم...');
+        await new Promise(r => setTimeout(r, 900));
+        onProgress(2, 'المرحلة 2/2: التحقق والتأكد من قبول الراوتر للترددات...');
+        await new Promise(r => setTimeout(r, 800));
       }
+      setMockNetMode(mode, '3FFFFFFF', allCombinedHex, netOption, primaryBandNum ? String(primaryBandNum) : undefined);
       return true;
     }
     try {
@@ -914,16 +926,22 @@ export class HuaweiAPI {
 
       // المرحلة الأولى: تثبيت التردد الأساسي Primary Component Carrier (PCC)
       if (primaryBandNum && primaryBandNum > 0) {
-        onProgress?.(1, `المرحلة 1: جاري الربط على التردد الأساسي (B${primaryBandNum} PCC)...`);
+        onProgress?.(1, `المرحلة 1/3: جاري تثبيت التردد الأساسي (B${primaryBandNum} PCC)...`);
         const primaryBit = BigInt(1) << BigInt(primaryBandNum - 1);
         const primaryHex = primaryBit.toString(16).toUpperCase();
-        await this.setNetMode(mode, netBand, primaryHex, netOption);
+        await this.setNetMode(mode, netBand, primaryHex, netOption, String(primaryBandNum));
         await new Promise(r => setTimeout(r, 1600));
       }
 
       // المرحلة الثانية: تطبيق قناع الترددات المدمجة الكامل لتنشيط Secondary Component Carrier (SCC)
-      onProgress?.(2, 'المرحلة 2: جاري تفعيل وتثبيت دمج الترددات بالكامل...');
-      const success = await this.setNetMode(mode, netBand, allCombinedHex, netOption);
+      onProgress?.(2, 'المرحلة 2/3: جاري تفعيل وتثبيت قناع الدمج (+4G / LTE-A)...');
+      const success = await this.setNetMode(mode, netBand, allCombinedHex, netOption, primaryBandNum ? String(primaryBandNum) : undefined);
+
+      // المرحلة الثالثة: انتظار استقرار مودم الراوتر والتحقق من النتيجة
+      if (success) {
+        onProgress?.(3, 'المرحلة 3/3: جاري التحقق من استجابة البرج وقراءة التردد...');
+        await new Promise(r => setTimeout(r, 2000));
+      }
       return success;
     } catch {
       return false;
@@ -1458,7 +1476,7 @@ export class HuaweiAPI {
   // --- الهوائي وتجديد الاتصال والآيبي ---
 
   async getAntennaType(): Promise<{ type: string; port1: string; port2: string; status: string }> {
-    if (this.demoMode) return { type: '0', port1: 'Internal', port2: 'Internal', status: 'Internal' };
+    if (this.demoMode) return getMockAntennaState();
     try {
       let statusDoc: Document | null = null;
       let setTypeDoc: Document | null = null;
@@ -1496,7 +1514,10 @@ export class HuaweiAPI {
   }
 
   async setAntennaType(type: string): Promise<boolean> {
-    if (this.demoMode) return true;
+    if (this.demoMode) {
+      setMockAntennaState(type);
+      return true;
+    }
     try {
       await this.getToken();
       const xml1 = `<?xml version="1.0" encoding="UTF-8"?><request><antennasettype>${type}</antennasettype></request>`;

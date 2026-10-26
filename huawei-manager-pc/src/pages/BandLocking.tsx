@@ -17,13 +17,72 @@ import {
   Info,
 } from 'lucide-react';
 
+interface LockedBandProfile {
+  isLocked: boolean;
+  selectedBands: string[];
+  primaryBand: string;
+  netModeType: '03' | '00_NSA' | '00_SA' | '00_DUAL' | '00_AUTO';
+  hexValue: string;
+  decodedBands: string;
+  lockedAt: string;
+}
+
 export default function BandLocking() {
   const { api } = useApp();
-  const [selectedBands, setSelectedBands] = useState<string[]>([]);
+
+  const [lockedProfile, setLockedProfile] = useState<LockedBandProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('hmanager_locked_bands_profile');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      /* ignore */
+    }
+    return null;
+  });
+
+  const [selectedBands, setSelectedBands] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('hmanager_locked_bands_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.selectedBands && parsed.selectedBands.length > 0) {
+          return parsed.selectedBands;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return [];
+  });
+
   const [currentLteBand, setCurrentLteBand] = useState('');
   const [supportedBands, setSupportedBands] = useState<string[]>([]);
-  const [primaryBand, setPrimaryBand] = useState<string>('3'); // Default Primary PCC
-  const [netModeType, setNetModeType] = useState<'03' | '00_NSA' | '00_SA' | '00_DUAL' | '00_AUTO'>('03');
+
+  const [primaryBand, setPrimaryBand] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('hmanager_locked_bands_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.primaryBand) return parsed.primaryBand;
+      }
+    } catch {
+      /* ignore */
+    }
+    return '3';
+  });
+
+  const [netModeType, setNetModeType] = useState<'03' | '00_NSA' | '00_SA' | '00_DUAL' | '00_AUTO'>(() => {
+    try {
+      const saved = localStorage.getItem('hmanager_locked_bands_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.netModeType) return parsed.netModeType;
+      }
+    } catch {
+      /* ignore */
+    }
+    return '03';
+  });
 
   // Loading states
   const [isApplying, setIsApplying] = useState(false);
@@ -77,9 +136,13 @@ export default function BandLocking() {
       if (!isMountedRef.current) return;
       if (data.lteBand) {
         setCurrentLteBand(data.lteBand);
-        const extracted = extractBandsFromHex(data.lteBand);
-        if (extracted.length > 0 && selectedBands.length === 0) {
-          setSelectedBands(extracted);
+        // Only populate selected bands on empty selection if user hasn't saved a locked profile
+        const saved = localStorage.getItem('hmanager_locked_bands_profile');
+        if (!saved && selectedBands.length === 0) {
+          const extracted = extractBandsFromHex(data.lteBand);
+          if (extracted.length > 0) {
+            setSelectedBands(extracted);
+          }
         }
       }
     } catch {
@@ -176,6 +239,21 @@ export default function BandLocking() {
 
       if (success) {
         const decoded = decodeLteBand(hexValue);
+        const nowStr = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const newProfile: LockedBandProfile = {
+          isLocked: true,
+          selectedBands,
+          primaryBand: String(primaryNum || selectedBands[0] || 'auto'),
+          netModeType,
+          hexValue,
+          decodedBands: decoded,
+          lockedAt: nowStr,
+        };
+        setLockedProfile(newProfile);
+        try {
+          localStorage.setItem('hmanager_locked_bands_profile', JSON.stringify(newProfile));
+        } catch { /* ignore */ }
+
         showToast(
           `تم تثبيت ودمج الترددات بنجاح في الراوتر! التردد: ${decoded} (كود 0x${hexValue})`,
           'success',
@@ -225,6 +303,10 @@ export default function BandLocking() {
         showToast('تم تفعيل جميع الترددات بنجاح (تلقائي شامل Auto)', 'success', 'اكتمل الضبط');
         setSelectedBands([]);
         setCurrentLteBand('7FFFFFFFFFFFFFFF');
+        setLockedProfile(null);
+        try {
+          localStorage.removeItem('hmanager_locked_bands_profile');
+        } catch { /* ignore */ }
       } else {
         showToast('فشل في استعادة الترددات التلقائية. تأكد من تسجيل الدخول كمدير للراوتر.', 'error');
       }
@@ -347,6 +429,87 @@ export default function BandLocking() {
           title={notification.title}
           onClose={() => setNotification(null)}
         />
+      )}
+
+      {/* Active Applying Stepper Modal */}
+      {isApplying && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="cyber-card p-6 max-w-md w-full border-cyan-500/60 shadow-2xl text-center space-y-4">
+            <div className="w-16 h-16 mx-auto rounded-full bg-cyan-950/80 border-2 border-cyan-400 flex items-center justify-center text-cyan-300 shadow-lg shadow-cyan-950/80">
+              <RefreshCw size={28} className="animate-spin text-cyan-400" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-cyan-300">جاري تطبيق وتثبيت الترددات في المودم</h3>
+              <p className="text-xs text-gray-300 mt-1.5">{applyingStep || 'جاري إرسال أوامر المودم والتفاوض مع البرج...'}</p>
+            </div>
+            <div className="space-y-2 text-right text-xs bg-[#0b1324] p-3.5 rounded-xl border border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="text-gray-400">التردد الأساسي (PCC):</span>
+                <span className="font-bold text-emerald-300 font-mono">B{primaryBand}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-gray-400">الترددات المحددة:</span>
+                <span className="font-bold text-cyan-300">{decodeLteBand(calcDisplay)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-gray-400">كود LTEBand HEX:</span>
+                <span className="font-mono font-bold text-amber-300" dir="ltr">0x{calcDisplay}</span>
+              </div>
+            </div>
+            <div className="text-[11px] text-gray-400">
+              يرجى الانتظار، يقوم الراوتر حالياً بإعادة تشغيل المودم لدمج القنوات (+4G)
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Active Locked Profile Status Card */}
+      {lockedProfile && lockedProfile.isLocked && (
+        <div className="bg-gradient-to-r from-emerald-950/90 via-[#0a2328] to-cyan-950/90 border-2 border-emerald-500/70 rounded-2xl p-4 sm:p-5 text-xs shadow-2xl relative overflow-hidden animate-fade-in">
+          <div className="absolute top-0 right-0 left-0 h-1.5 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 animate-pulse" />
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="p-3 bg-emerald-500/20 border border-emerald-400/50 rounded-2xl text-emerald-300 shrink-0">
+                <ShieldCheck size={28} className="animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-black text-sm text-emerald-300">حالة تثبيت الترددات: مفعّل ومثبّت (Locked)</span>
+                  <span className="px-2.5 py-0.5 bg-emerald-400 text-slate-950 text-[10px] font-black rounded-full shadow">
+                    Active CA
+                  </span>
+                </div>
+                <div className="text-gray-200 text-xs mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>التردد الأساسي (PCC): <b className="text-emerald-300 font-mono text-sm">B{lockedProfile.primaryBand}</b></span>
+                  <span>الترددات المدمجة: <b className="text-cyan-300 font-mono text-sm">{lockedProfile.decodedBands}</b></span>
+                  <span>كود LTEBand: <b className="text-amber-300 font-mono" dir="ltr">0x{lockedProfile.hexValue}</b></span>
+                  <span>وقت التثبيت: <b className="text-gray-400">{lockedProfile.lockedAt}</b></span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={applyBands}
+                disabled={isApplying}
+                className="px-3.5 py-2 bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/50 text-emerald-200 rounded-xl font-bold flex items-center gap-1.5 transition-all shadow"
+                title="إعادة إرسال أمر التثبيت للراوتر"
+              >
+                <RefreshCw size={13} className={isApplying ? 'animate-spin' : ''} />
+                <span>إعادة تثبيت</span>
+              </button>
+              <button
+                onClick={resetBands}
+                disabled={isResetting || isApplying}
+                className="px-3.5 py-2 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/50 text-rose-200 rounded-xl font-bold flex items-center gap-1.5 transition-all shadow"
+                title="إلغاء التثبيت واستعادة الوضع التلقائي الشامل"
+              >
+                <RotateCcw size={13} className={isResetting ? 'animate-spin' : ''} />
+                <span>إلغاء التثبيت (Auto)</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Quick Combine Bar */}
@@ -492,45 +655,109 @@ export default function BandLocking() {
       )}
 
       {/* Popular Presets */}
-      <div className="cyber-card p-4">
-        <h3 className="text-xs font-bold text-gray-300 mb-2.5">🇸🇦 أشهر توليفات الدمج المعتمدة للشبكات السعودية والخليجية (Presets):</h3>
-        <div className="flex flex-wrap gap-2 text-xs">
-          <button
-            onClick={() => applyPreset(['1', '4'], 'STC / Mobily / Zain (B1+B3)', '3')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            B1 + B3 (2100 + 1800)
-          </button>
-          <button
-            onClick={() => applyPreset(['4', '8000000'], 'STC (B3+B28)', '3')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            B3 + B28 (1800 + 700)
-          </button>
-          <button
-            onClick={() => applyPreset(['1', '4', '8000000'], 'STC ثلاثي (B1+B3+B28)', '3')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            دمج ثلاثي (B1+B3+B28)
-          </button>
-          <button
-            onClick={() => applyPreset(['4', '40'], 'Mobily (B3+B7)', '3')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            Mobily: B3 + B7 (1800 + 2600)
-          </button>
-          <button
-            onClick={() => applyPreset(['4', '80'], 'Zain (B3+B8)', '3')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            Zain: B3 + B8 (1800 + 900)
-          </button>
-          <button
-            onClick={() => applyPreset(['8000000000'], 'STC 4G TDD (B40)', '40')}
-            className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
-          >
-            TDD: B40 (2300 MHz)
-          </button>
+      <div className="cyber-card p-4 space-y-3">
+        <h3 className="text-xs font-bold text-gray-300 flex items-center justify-between">
+          <span>أشهر توليفات الدمج السريعة المعتمدة للمنطقة العربية (Presets):</span>
+          <span className="text-[10px] text-cyan-400 font-mono">1-Click Fast Configuration</span>
+        </h3>
+
+        {/* Saudi Arabia Presets */}
+        <div>
+          <div className="text-[11px] font-bold text-teal-400 mb-1.5 flex items-center gap-1.5">
+            <span>🇸🇦 المملكة العربية السعودية (STC / Mobily / Zain):</span>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              onClick={() => applyPreset(['4', '8000000'], 'STC ثنائي (B3+B28)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              STC: B3 + B28 (1800 + 700)
+            </button>
+            <button
+              onClick={() => applyPreset(['1', '4', '8000000'], 'STC ثلاثي (B1+B3+B28)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              STC: ثلاثي (B1+B3+B28)
+            </button>
+            <button
+              onClick={() => applyPreset(['4', '40'], 'Mobily (B3+B7)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              Mobily: B3 + B7 (1800 + 2600)
+            </button>
+            <button
+              onClick={() => applyPreset(['1', '4', '40'], 'Mobily ثلاثي (B1+B3+B7)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              Mobily: ثلاثي (B1+B3+B7)
+            </button>
+            <button
+              onClick={() => applyPreset(['4', '80'], 'Zain (B3+B8)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              Zain: B3 + B8 (1800 + 900)
+            </button>
+            <button
+              onClick={() => applyPreset(['8000000000'], 'STC 4G TDD (B40)', '40')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-amber-300 font-bold transition-colors"
+            >
+              TDD: B40 (2300 MHz)
+            </button>
+          </div>
+        </div>
+
+        {/* Iraq Presets */}
+        <div className="pt-2 border-t border-slate-800">
+          <div className="text-[11px] font-bold text-amber-400 mb-1.5 flex items-center gap-1.5">
+            <span>🇮🇶 العراق (زين العراق / آسياسيل / كورك):</span>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              onClick={() => applyPreset(['1', '4'], 'زين العراق (Zain IQ B1+B3)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-amber-800/80 rounded-xl text-amber-300 font-bold transition-colors"
+            >
+              Zain IQ: B1 + B3 (2100 + 1800)
+            </button>
+            <button
+              onClick={() => applyPreset(['4', '40'], 'آسياسيل (Asiacell B3+B7)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-amber-800/80 rounded-xl text-amber-300 font-bold transition-colors"
+            >
+              Asiacell: B3 + B7 (1800 + 2600)
+            </button>
+            <button
+              onClick={() => applyPreset(['4'], 'كورك تليكوم (Korek B3)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-amber-800/80 rounded-xl text-amber-300 font-bold transition-colors"
+            >
+              Korek: B3 (1800 MHz)
+            </button>
+          </div>
+        </div>
+
+        {/* Egypt & Gulf Presets */}
+        <div className="pt-2 border-t border-slate-800">
+          <div className="text-[11px] font-bold text-cyan-400 mb-1.5 flex items-center gap-1.5">
+            <span>🇪🇬 مصر ودول الخليج 🇰🇼 🇦🇪 🇶🇦:</span>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              onClick={() => applyPreset(['1', '4'], 'Vodafone / Orange / Etisalat EG (B1+B3)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              مصر: B1 + B3 (فودافون/أورانج/اتصالات)
+            </button>
+            <button
+              onClick={() => applyPreset(['1', '4', '80000'], 'WE / Vodafone EG (B1+B3+B20)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              مصر ثلاثي: B1 + B3 + B20
+            </button>
+            <button
+              onClick={() => applyPreset(['1', '4', '40'], 'الخليج ثلاثي (B1+B3+B7)', '3')}
+              className="px-3 py-1.5 bg-[#0b1324] hover:bg-[#1e293b] border border-cyan-800/80 rounded-xl text-cyan-300 font-bold transition-colors"
+            >
+              الكويت والإمارات: B1 + B3 + B7
+            </button>
+          </div>
         </div>
       </div>
 

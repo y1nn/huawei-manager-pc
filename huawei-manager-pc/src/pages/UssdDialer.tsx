@@ -12,20 +12,52 @@ import {
   Clock,
 } from 'lucide-react';
 
-const USSD_PRESETS = [
-  { carrier: 'STC 🇸🇦', label: 'الاستعلام عن الرصيد (*166#)', code: '*166#' },
-  { carrier: 'STC 🇸🇦', label: 'شحن رصيد سوا (*155*)', code: '*155*' },
-  { carrier: 'Mobily 🇸🇦', label: 'معرفة الرصيد والباقة (*1411#)', code: '*1411#' },
-  { carrier: 'Mobily 🇸🇦', label: 'قائمة خدمات موبايلي (*1100#)', code: '*1100#' },
-  { carrier: 'Zain 🇸🇦', label: 'الاستعلام عن الرصيد (*142#)', code: '*142#' },
-  { carrier: 'Zain 🇸🇦', label: 'استهلاك البيانات زين (*405#)', code: '*405#' },
-  { carrier: 'Salam 🇸🇦', label: 'استعلام رصيد سلام (*104#)', code: '*104#' },
-  { carrier: 'Virgin 🇸🇦', label: 'استعلام رصيد فيرجن (*102#)', code: '*102#' },
+interface UssdPreset {
+  country: string;
+  carrier: string;
+  label: string;
+  code: string;
+}
+
+const USSD_PRESETS: UssdPreset[] = [
+  // Saudi Arabia 🇸🇦
+  { country: 'السعودية 🇸🇦', carrier: 'STC 🇸🇦', label: 'الاستعلام عن الرصيد (*166#)', code: '*166#' },
+  { country: 'السعودية 🇸🇦', carrier: 'STC 🇸🇦', label: 'شحن رصيد سوا (*155*)', code: '*155*' },
+  { country: 'السعودية 🇸🇦', carrier: 'Mobily 🇸🇦', label: 'معرفة الرصيد والباقة (*1411#)', code: '*1411#' },
+  { country: 'السعودية 🇸🇦', carrier: 'Mobily 🇸🇦', label: 'قائمة خدمات موبايلي (*1100#)', code: '*1100#' },
+  { country: 'السعودية 🇸🇦', carrier: 'Zain 🇸🇦', label: 'الاستعلام عن الرصيد (*142#)', code: '*142#' },
+  { country: 'السعودية 🇸🇦', carrier: 'Zain 🇸🇦', label: 'استهلاك البيانات زين (*405#)', code: '*405#' },
+  { country: 'السعودية 🇸🇦', carrier: 'Salam 🇸🇦', label: 'استعلام رصيد سلام (*104#)', code: '*104#' },
+  { country: 'السعودية 🇸🇦', carrier: 'Virgin 🇸🇦', label: 'استعلام رصيد فيرجن (*102#)', code: '*102#' },
+
+  // Iraq 🇮🇶
+  { country: 'العراق 🇮🇶', carrier: 'Asiacell 🇮🇶', label: 'استعلام الرصيد آسياسيل (*133#)', code: '*133#' },
+  { country: 'العراق 🇮🇶', carrier: 'Asiacell 🇮🇶', label: 'معرفة باقات الإنترنت (*215#)', code: '*215#' },
+  { country: 'العراق 🇮🇶', carrier: 'Asiacell 🇮🇶', label: 'شحن رصيد آسياسيل (*133*)', code: '*133*' },
+  { country: 'العراق 🇮🇶', carrier: 'Zain IQ 🇮🇶', label: 'استعلام الرصيد زين العراق (*273#)', code: '*273#' },
+  { country: 'العراق 🇮🇶', carrier: 'Zain IQ 🇮🇶', label: 'باقات الإنترنت زين العراق (*321#)', code: '*321#' },
+  { country: 'العراق 🇮🇶', carrier: 'Korek 🇮🇶', label: 'استعلام رصيد كورك تليكوم (*211#)', code: '*211#' },
+  { country: 'العراق 🇮🇶', carrier: 'Korek 🇮🇶', label: 'شحن كارت كورك (*221*)', code: '*221*' },
+
+  // Egypt 🇪🇬
+  { country: 'مصر 🇪🇬', carrier: 'Vodafone 🇪🇬', label: 'استعلام الرصيد فودافون مصر (*868*1#)', code: '*868*1#' },
+  { country: 'مصر 🇪🇬', carrier: 'Vodafone 🇪🇬', label: 'استهلاك باقة النت (*2000#)', code: '*2000#' },
+  { country: 'مصر 🇪🇬', carrier: 'Orange 🇪🇬', label: 'معرفة الرصيد أورانج مصر (#100#)', code: '#100#' },
+  { country: 'مصر 🇪🇬', carrier: 'Etisalat 🇪🇬', label: 'معرفة رصيد اتصالات مصر (*555#)', code: '*555#' },
+  { country: 'مصر 🇪🇬', carrier: 'WE 🇪🇬', label: 'معرفة رصيد وي (*550#)', code: '*550#' },
+
+  // Kuwait & UAE 🇰🇼 🇦🇪
+  { country: 'الخليج 🇰🇼 🇦🇪', carrier: 'Zain KW 🇰🇼', label: 'استعلام الرصيد زين الكويت (*142#)', code: '*142#' },
+  { country: 'الخليج 🇰🇼 🇦🇪', carrier: 'Ooredoo KW 🇰🇼', label: 'استعلام رصيد أوريدو (*121#)', code: '*121#' },
+  { country: 'الخليج 🇰🇼 🇦🇪', carrier: 'STC KW 🇰🇼', label: 'استعلام رصيد STC الكويت (*555#)', code: '*555#' },
+  { country: 'الخليج 🇰🇼 🇦🇪', carrier: 'e& UAE 🇦🇪', label: 'استعلام رصيد اتصالات الإمارات (*121#)', code: '*121#' },
+  { country: 'الخليج 🇰🇼 🇦🇪', carrier: 'du UAE 🇦🇪', label: 'استعلام رصيد دو الإمارات (*135#)', code: '*135#' },
 ];
 
 export default function UssdDialer() {
   const { api, host } = useApp();
   const [ussdCode, setUssdCode] = useState('*166#');
+  const [selectedCountry, setSelectedCountry] = useState<string>('all');
   const [response, setResponse] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<{ code: string; response: string; time: string }[]>([]);
@@ -204,23 +236,43 @@ export default function UssdDialer() {
           </div>
 
           {/* Quick Presets */}
-          <div className="border-t border-slate-700/60 pt-3.5">
-            <h4 className="text-[11px] font-bold text-gray-300 mb-2">أشهر الأكواد الجاهزة للشبكات السعودية:</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              {USSD_PRESETS.map((p, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => {
-                    setUssdCode(p.code);
-                    handleSend(p.code);
-                  }}
-                  disabled={loading}
-                  className="p-2.5 bg-[#0b1324] hover:bg-[#1e293b] rounded-xl border border-slate-700/60 text-right text-gray-300 transition-colors disabled:opacity-50"
-                >
-                  <div className="font-bold text-cyan-300 text-[11px]">{p.label}</div>
-                  <div className="text-[10px] text-gray-500 font-mono mt-0.5">{p.carrier}</div>
-                </button>
-              ))}
+          <div className="border-t border-slate-700/60 pt-3.5 space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h4 className="text-[11px] font-bold text-gray-300">أشهر الأكواد الجاهزة (USSD Presets):</h4>
+              <div className="flex items-center gap-1 overflow-x-auto text-[10px]">
+                {['all', 'السعودية 🇸🇦', 'العراق 🇮🇶', 'مصر 🇪🇬', 'الخليج 🇰🇼 🇦🇪'].map(c => (
+                  <button
+                    key={c}
+                    onClick={() => setSelectedCountry(c)}
+                    className={`px-2 py-0.5 rounded-lg font-bold transition-colors ${
+                      selectedCountry === c
+                        ? 'bg-cyan-500 text-slate-950 shadow'
+                        : 'bg-[#1e293b] text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {c === 'all' ? 'الكل' : c}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs max-h-[220px] overflow-y-auto pr-1">
+              {USSD_PRESETS
+                .filter(p => selectedCountry === 'all' || p.country === selectedCountry)
+                .map((p, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      setUssdCode(p.code);
+                      handleSend(p.code);
+                    }}
+                    disabled={loading}
+                    className="p-2.5 bg-[#0b1324] hover:bg-[#1e293b] rounded-xl border border-slate-700/60 text-right text-gray-300 transition-colors disabled:opacity-50"
+                  >
+                    <div className="font-bold text-cyan-300 text-[11px]">{p.label}</div>
+                    <div className="text-[10px] text-gray-500 font-mono mt-0.5">{p.carrier}</div>
+                  </button>
+                ))}
             </div>
           </div>
         </div>

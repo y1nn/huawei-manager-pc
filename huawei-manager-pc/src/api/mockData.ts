@@ -40,6 +40,87 @@ export function getMockStatus(): ConnectionStatus {
   };
 }
 
+// --- Mock Net Mode & Bands ---
+let mockNetModeState = {
+  networkMode: '03',
+  networkBand: '3FFFFFFF',
+  lteBand: '8000004',
+  networkOption: '2',
+  primaryBand: '3',
+};
+
+// --- Mock Antenna State ---
+let mockAntennaState = {
+  type: '0',
+  port1: 'Internal',
+  port2: 'Internal',
+  status: 'Internal',
+};
+
+export function getMockNetMode(): { networkMode: string; networkBand: string; lteBand: string; networkOption?: string } {
+  return { ...mockNetModeState };
+}
+
+export function setMockNetMode(
+  networkMode: string,
+  networkBand: string,
+  lteBand: string,
+  networkOption?: string,
+  primaryBand?: string
+): void {
+  let pBand = primaryBand;
+  if (!pBand && lteBand) {
+    try {
+      const val = BigInt('0x' + lteBand.replace(/^0x/i, ''));
+      for (let i = 0; i < 70; i++) {
+        if ((val & (BigInt(1) << BigInt(i))) !== BigInt(0)) {
+          pBand = String(i + 1);
+          break;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  mockNetModeState = {
+    networkMode: networkMode || '03',
+    networkBand: networkBand || '3FFFFFFF',
+    lteBand: lteBand || mockNetModeState.lteBand,
+    networkOption: networkOption ?? mockNetModeState.networkOption,
+    primaryBand: pBand || mockNetModeState.primaryBand || '3',
+  };
+}
+
+export function getMockAntennaState(): { type: string; port1: string; port2: string; status: string } {
+  return { ...mockAntennaState };
+}
+
+export function setMockAntennaState(type: string): void {
+  mockAntennaState.type = type;
+  if (type === '0') {
+    mockAntennaState.port1 = 'Auto';
+    mockAntennaState.port2 = 'Auto';
+    mockAntennaState.status = 'Auto (Internal)';
+  } else if (type === '1') {
+    mockAntennaState.port1 = 'Internal';
+    mockAntennaState.port2 = 'Internal';
+    mockAntennaState.status = 'Internal (Built-in)';
+  } else if (type === '2') {
+    mockAntennaState.port1 = 'External';
+    mockAntennaState.port2 = 'Internal';
+    mockAntennaState.status = 'Mix (Port 1 External)';
+  } else if (type === '3') {
+    mockAntennaState.port1 = 'Internal';
+    mockAntennaState.port2 = 'External';
+    mockAntennaState.status = 'Mix (Port 2 External)';
+  } else if (type === '4') {
+    mockAntennaState.port1 = 'External';
+    mockAntennaState.port2 = 'External';
+    mockAntennaState.status = 'Dual External (MIMO External)';
+  }
+}
+
 export function getMockSignal(): SignalInfo {
   const noise = (Math.random() - 0.5) * 2;
   return {
@@ -57,7 +138,7 @@ export function getMockSignal(): SignalInfo {
     enodebId: '149189',
     shortCellId: '67',
     plmn: '42001',
-    band: '3',
+    band: mockNetModeState.primaryBand || '3',
     dlBandwidth: '20MHz',
     ulBandwidth: '20MHz',
     networkType: '5G',
@@ -83,7 +164,7 @@ export function getMockSignal(): SignalInfo {
     nrEarfcn: '630000',
     nrDlBw: '100MHz',
     nrUlBw: '100MHz',
-    antennaStatus: 'Internal',
+    antennaStatus: mockAntennaState.status || 'Internal',
   };
 }
 
