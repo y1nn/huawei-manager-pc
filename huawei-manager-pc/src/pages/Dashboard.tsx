@@ -18,13 +18,16 @@ import {
   Zap,
   SlidersHorizontal,
   X,
+  Target,
 } from 'lucide-react';
 import { useApp } from '../App';
 import CircularGauge from '../components/CircularGauge';
 import NotificationBanner, { type NotificationType } from '../components/NotificationBanner';
+import IpHunterModal from '../components/IpHunterModal';
 import { formatBytes, formatSpeed, formatTime, formatDuration } from '../utils/dataFormat';
 import { getNetworkTypeLabel, getNetworkGeneration, getNetworkColor, calcSignalBars } from '../utils/signalCalc';
 import { getCarrierInfo } from '../utils/bandInfo';
+import { ipHunterService, type IpHunterState, type IpHunterConfig } from '../utils/ipHunterService';
 import type { SignalInfo, TrafficStats, ConnectionStatus, DeviceInfo, MonthlyTraffic } from '../api/types';
 
 export default function Dashboard() {
@@ -48,6 +51,19 @@ export default function Dashboard() {
   const [isTogglingData, setIsTogglingData] = useState<boolean | null>(null); // true = connecting, false = disconnecting
   const [showRebootModal, setShowRebootModal] = useState(false);
   const [isRebooting, setIsRebooting] = useState(false);
+
+  // IP Subnet & Tower Hunter State
+  const [showIpHunterModal, setShowIpHunterModal] = useState(false);
+  const [hunterState, setHunterState] = useState<IpHunterState>(ipHunterService.getState());
+  const [hunterConfig, setHunterConfig] = useState<IpHunterConfig>(ipHunterService.getConfig());
+
+  useEffect(() => {
+    const unsub = ipHunterService.subscribe(s => {
+      setHunterState(s);
+      setHunterConfig(ipHunterService.getConfig());
+    });
+    return unsub;
+  }, []);
 
   // Toast notification state
   const [notification, setNotification] = useState<{
@@ -127,6 +143,7 @@ export default function Dashboard() {
         if (!isMountedRef.current) return;
         setSignal(signalData);
         setAuthRequired(false);
+        ipHunterService.checkTowerWatchdog(signalData, api);
         if (signalData.plmn) {
           const carrier = getCarrierInfo(signalData.plmn);
           if (carrier && isMountedRef.current) {
@@ -163,7 +180,10 @@ export default function Dashboard() {
     api.getDeviceInfo().then(d => {
       if (isMountedRef.current) {
         setDevice(d);
-        if (d.wanIpAddress) setWanIp(d.wanIpAddress);
+        if (d.wanIpAddress) {
+          setWanIp(d.wanIpAddress);
+          ipHunterService.checkIpWatchdog(d.wanIpAddress, api);
+        }
       }
     }).catch(() => {});
 
@@ -225,7 +245,10 @@ export default function Dashboard() {
           const d = await api.getDeviceInfo().catch(() => null);
           if (d && isMountedRef.current) {
             setDevice(d);
-            if (d.wanIpAddress) setWanIp(d.wanIpAddress);
+            if (d.wanIpAddress) {
+              setWanIp(d.wanIpAddress);
+              ipHunterService.checkIpWatchdog(d.wanIpAddress, api);
+            }
           }
         } catch {
           // Handled safely
@@ -384,6 +407,16 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      {/* IP Subnet Hunter & Tower Keeper Modal */}
+      <IpHunterModal
+        isOpen={showIpHunterModal}
+        onClose={() => setShowIpHunterModal(false)}
+        api={api}
+        currentWanIp={wanIp}
+        signal={signal}
+        onIpChanged={(newIp) => setWanIp(newIp)}
+      />
 
       {/* Speedtest Modal */}
       {showSpeedTest && (
@@ -666,18 +699,52 @@ export default function Dashboard() {
 
           <div className="mt-3 pt-2.5 border-t border-slate-700/50 bg-[#0b1324] -mx-2 -mb-2 p-2.5 rounded-xl flex items-center justify-between">
             <div>
-              <div className="text-[10px] text-gray-500 font-mono">WAN IPv4</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-gray-500 font-mono">WAN IPv4</span>
+                {hunterConfig.autoGuardEnabled && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-mono font-bold" title="حارس النطاق مفعل">
+                    🔒 {hunterConfig.preferredSubnet}*
+                  </span>
+                )}
+                {hunterConfig.towerGuardEnabled && hunterState.isTowerDeviated && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300 font-bold animate-pulse" title="الراوتر انتقل لبرج آخر">
+                    ⚠️ تغير البرج
+                  </span>
+                )}
+              </div>
               <div className="text-xs font-mono font-black text-emerald-400" dir="ltr">{wanIp}</div>
             </div>
-            <button
-              onClick={handleRefreshIp}
-              disabled={isRefreshingIp}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-900/50 hover:bg-cyan-800 disabled:opacity-50 border border-cyan-500/40 rounded-xl text-xs font-bold text-cyan-300 transition-all shadow-sm"
-              title="تجديد عنوان WAN للحصول على مسار أسرع"
-            >
-              <RefreshCw size={12} className={isRefreshingIp ? 'animate-spin' : ''} />
-              <span>{isRefreshingIp ? 'جاري التجديد...' : 'تجديد IP'}</span>
-            </button>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setShowIpHunterModal(true)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 border rounded-xl text-xs font-bold transition-all shadow-sm ${
+                  hunterState.status === 'hunting'
+                    ? 'bg-cyan-950/90 border-cyan-400 text-cyan-300 animate-pulse'
+                    : hunterState.isTowerDeviated
+                    ? 'bg-amber-950/70 border-amber-500/50 text-amber-300'
+                    : 'bg-[#162032] hover:bg-[#1e2c45] border-slate-700 text-gray-300'
+                }`}
+                title="تثبيت نطاق الـ IP والبرج المفضل"
+              >
+                <Target size={13} className={hunterState.status === 'hunting' ? 'animate-spin text-cyan-400' : 'text-cyan-400'} />
+                <span>
+                  {hunterState.status === 'hunting'
+                    ? `جاري البحث (${hunterState.currentAttempt})...`
+                    : 'تثبيت النطاق'}
+                </span>
+              </button>
+
+              <button
+                onClick={handleRefreshIp}
+                disabled={isRefreshingIp || hunterState.status === 'hunting'}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-900/50 hover:bg-cyan-800 disabled:opacity-50 border border-cyan-500/40 rounded-xl text-xs font-bold text-cyan-300 transition-all shadow-sm"
+                title="تجديد عنوان WAN للحصول على مسار أسرع"
+              >
+                <RefreshCw size={12} className={isRefreshingIp ? 'animate-spin' : ''} />
+                <span>{isRefreshingIp ? 'جاري التجديد...' : 'تجديد IP'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

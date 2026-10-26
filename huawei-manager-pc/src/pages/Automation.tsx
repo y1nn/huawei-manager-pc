@@ -18,6 +18,7 @@ import {
   Radio,
   Signal,
   ArrowRightLeft,
+  Target,
 } from 'lucide-react';
 import { useApp } from '../App';
 import {
@@ -26,12 +27,25 @@ import {
   type ScheduleRepeatType,
 } from '../utils/automationService';
 import NotificationBanner, { type NotificationType } from '../components/NotificationBanner';
+import IpHunterModal from '../components/IpHunterModal';
+import { ipHunterService, type IpHunterConfig } from '../utils/ipHunterService';
 
 export default function Automation() {
-  const { isDemo } = useApp();
+  const { api, isDemo } = useApp();
 
   // الحالة المشتركة لخدمة الأتمتة
   const [state, setState] = useState<AutomationState>(() => automationService.getState());
+
+  // IP Hunter & Tower Guard Modal State
+  const [showIpHunterModal, setShowIpHunterModal] = useState(false);
+  const [hunterConfig, setHunterConfig] = useState<IpHunterConfig>(() => ipHunterService.getConfig());
+
+  useEffect(() => {
+    const unsub = ipHunterService.subscribe(() => {
+      setHunterConfig(ipHunterService.getConfig());
+    });
+    return unsub;
+  }, []);
 
   // إشعارات وتنبيهات الصفحة
   const [notification, setNotification] = useState<{
@@ -722,6 +736,44 @@ export default function Automation() {
           </div>
         </div>
 
+        {/* تثبيت نطاق الـ IP وحارس البرج المفضل */}
+        <div className="bg-gradient-to-r from-purple-950/40 via-indigo-950/30 to-[#0b1324] border border-purple-500/30 rounded-xl p-4 mb-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-purple-900/50 border border-purple-500/40 rounded-xl text-purple-300">
+              <Target className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs sm:text-sm font-bold text-gray-100">
+                  تثبيت نطاق الـ IP وحارس البرج المفضل
+                </h3>
+                {hunterConfig.autoGuardEnabled && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-mono font-bold">
+                    🔒 {hunterConfig.preferredSubnet}*
+                  </span>
+                )}
+                {hunterConfig.towerGuardEnabled && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-950/80 border border-purple-500/40 text-purple-300 font-bold">
+                    🗼 حارس البرج مفعل
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-gray-400 mt-0.5">
+                تثبيت المودم على نطاق الـ IP السريع للألعاب، ومراقبة البرج المعتمد والعودة التلقائية إليه
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowIpHunterModal(true)}
+            className="w-full md:w-auto px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow flex items-center justify-center gap-2"
+          >
+            <Target size={14} />
+            <span>تخصيص النطاق والبرج (IP & Tower Lock)</span>
+          </button>
+        </div>
+
         {/* شريط الإجراء الفوري وحالة التهدئة */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-[#0b1324] border border-[#334155] rounded-xl mb-6">
           <div className="flex items-center gap-3">
@@ -1026,6 +1078,18 @@ export default function Automation() {
       {/* ======================================================== */}
       {/* النوافذ المنبثقة للتأكيد (Modals) */}
       {/* ======================================================== */}
+
+      {/* نافذة تثبيت نطاق الـ IP والبرج المفضل */}
+      <IpHunterModal
+        isOpen={showIpHunterModal}
+        onClose={() => setShowIpHunterModal(false)}
+        api={api}
+        currentWanIp={state.currentWanIp}
+        signal={null}
+        onIpChanged={(newIp) => {
+          automationService.getState().currentWanIp = newIp;
+        }}
+      />
 
       {/* نافذة تأكيد إعادة التشغيل الفوري */}
       {showRebootModal && (

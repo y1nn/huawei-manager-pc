@@ -16,10 +16,12 @@ import {
   Sparkles,
   ExternalLink,
   Info,
+  Lock,
 } from 'lucide-react';
 import type { SignalInfo } from '../api/types';
 import { calcAntennaAlignmentScore } from '../utils/signalCalc';
 import { decodeTowerCell } from '../utils/bandInfo';
+import { ipHunterService } from '../utils/ipHunterService';
 
 export default function AntennaAlignment() {
   const { api } = useApp();
@@ -37,6 +39,14 @@ export default function AntennaAlignment() {
   });
   const [selectedAntMode, setSelectedAntMode] = useState('0');
   const [isSavingAntenna, setIsSavingAntenna] = useState(false);
+  const [preferredTower, setPreferredTower] = useState(ipHunterService.getConfig().preferredTower);
+
+  useEffect(() => {
+    const unsub = ipHunterService.subscribe(s => {
+      setPreferredTower(s.preferredTower);
+    });
+    return unsub;
+  }, []);
 
   const [notification, setNotification] = useState<{
     message: string;
@@ -463,17 +473,58 @@ export default function AntennaAlignment() {
                 بيانات البرج والقطاع المستهدف (Cell & Tower Engineering)
               </h3>
             </div>
-            {towerDetails.enodebId > 0 && (
-              <a
-                href={towerDetails.cellMapperUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold underline"
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (signal) {
+                    const isPreferred = Boolean(
+                      preferredTower &&
+                      String(signal.cellId) === String(preferredTower.cellId) &&
+                      String(signal.pci) === String(preferredTower.pci)
+                    );
+                    if (isPreferred) {
+                      ipHunterService.clearPreferredTower();
+                      showToast('تم إلغاء اعتماد البرج', 'info');
+                    } else {
+                      ipHunterService.savePreferredTowerFromSignal(signal);
+                      showToast('✅ تم اعتماد هذا البرج كبرج رئيسي ومراقبته بنجاح', 'success');
+                    }
+                  }
+                }}
+                className={`text-xs px-2.5 py-1 rounded-xl border font-bold flex items-center gap-1.5 transition-all shadow-sm ${
+                  preferredTower &&
+                  signal &&
+                  String(signal.cellId) === String(preferredTower.cellId) &&
+                  String(signal.pci) === String(preferredTower.pci)
+                    ? 'bg-purple-950/70 border-purple-500/60 text-purple-300'
+                    : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-gray-300'
+                }`}
+                title="تثبيت واعتماد هذا البرج ومراقبته"
               >
-                <span>التحقق على خريطة CellMapper</span>
-                <ExternalLink size={12} />
-              </a>
-            )}
+                <Lock size={12} className="text-purple-400" />
+                <span>
+                  {preferredTower &&
+                  signal &&
+                  String(signal.cellId) === String(preferredTower.cellId) &&
+                  String(signal.pci) === String(preferredTower.pci)
+                    ? 'البرج المعتمد (محفوظ)'
+                    : 'اعتماد كبرج رئيسي'}
+                </span>
+              </button>
+
+              {towerDetails.enodebId > 0 && (
+                <a
+                  href={towerDetails.cellMapperUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold underline"
+                >
+                  <span>التحقق على خريطة CellMapper</span>
+                  <ExternalLink size={12} />
+                </a>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
