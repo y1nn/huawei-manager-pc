@@ -117,6 +117,16 @@ export class HuaweiAPI {
     }
   }
 
+  private resolveUrl(path: string): string {
+    // When running inside native mobile container (Capacitor on Android/iOS)
+    if (typeof window !== 'undefined' && ((window as any).Capacitor?.isNativePlatform?.() || window.location.protocol === 'file:')) {
+      if (path.startsWith('/api')) {
+        return `http://${this.routerHost}${path}`;
+      }
+    }
+    return path;
+  }
+
   setSession(s: string) {
     const cleaned = cleanCookie(s);
     this.session = cleaned;
@@ -238,7 +248,7 @@ export class HuaweiAPI {
     const timeoutId = setTimeout(() => controller.abort(), 4500);
 
     try {
-      const res = await fetch(path, {
+      const res = await fetch(this.resolveUrl(path), {
         headers,
         signal: controller.signal,
       });
@@ -307,7 +317,7 @@ export class HuaweiAPI {
     const timeoutId = setTimeout(() => controller.abort(), 5000);
 
     try {
-      const res = await fetch(path, {
+      const res = await fetch(this.resolveUrl(path), {
         method: 'POST',
         headers,
         body: xmlBody,
