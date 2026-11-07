@@ -1,32 +1,27 @@
-# React + TypeScript + Vite
+# 📡 Huawei Manager Pro (Web & Android)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+[![Platform](https://img.shields.io/badge/Platform-Web%20%7C%20Android%20Native%20(Capacitor%208)-blue.svg)](#)
+[![React](https://img.shields.io/badge/React-19.2.8-61DAFB.svg?logo=react&logoColor=black)](#)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg?logo=typescript&logoColor=white)](#)
+[![Vite](https://img.shields.io/badge/Vite-8.2.2-646CFF.svg?logo=vite&logoColor=white)](#)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-06B6D4.svg?logo=tailwindcss&logoColor=white)](#)
 
-Currently, two official plugins are available:
+For the complete project documentation, mathematical specifications, architecture diagrams, and Claude developer handover guide, please refer to the main repository [README.md](../README.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+### Quick Start
+```bash
+# Install dependencies
+npm install
 
-## React Compiler
+# Run dev server with HiLink proxy & gaming latency probe
+npm run dev
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+# Build production web bundle
+npm run build
 
-## Expanding the Oxlint configuration
+# Sync web assets to Android
+npx cap sync android
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# Build native Android APK
+cd android && ./gradlew assembleDebug
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
