@@ -238,7 +238,7 @@ huawei-manager-pc/
 Clone the repository and install dependencies:
 ```bash
 git clone https://github.com/y1nn/huawei-manager-pc.git
-cd huawei-manager-pc/huawei-manager-pc
+cd huawei-manager-pc
 npm install
 ```
 
