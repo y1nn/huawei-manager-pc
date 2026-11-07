@@ -7,7 +7,7 @@ echo       جاري تشغيل Huawei Manager PC - REMiX_KSA
 echo ========================================================
 echo.
 
-cd /d "%~dp0huawei-manager-pc"
+cd /d "%~dp0"
 
 echo [1/2] التحقق من الحزم والاعتماديات...
 if not exist "node_modules" (

@@ -1,25 +1,38 @@
+
+!.vscode/extensions.json
 # Dependencies & Build
-node_modules/
-dist/
-dist-ssr/
-*.local
-backups/
-
+# Editor & OS
+# Editor directories and files
 # Extracted and binaries
-apk_extracted/
-*.apk
-*.zip
-
+# Logs
 # Logs & temp
+*.apk
+*.local
 *.log
+*.njsproj
+*.ntvs*
+*.sln
+*.suo
+*.sw?
+*.zip
+.DS_Store
+.idea
+.idea/
+.vscode/
+.vscode/*
+Thumbs.db
+apk_extracted/
+backups/
+dist
+dist-ssr
+dist-ssr/
+dist/
+lerna-debug.log*
+logs
 logs/
+node_modules
+node_modules/
 npm-debug.log*
+pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
-
-# Editor & OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
