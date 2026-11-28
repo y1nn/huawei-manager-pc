@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
+    console.error('[ErrorBoundary] Unhandled render error:', error, errorInfo);
     this.setState({ errorInfo });
   }
 
@@ -40,32 +40,37 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen bg-[#0f172a] text-gray-100 flex items-center justify-center p-4">
-          <div className="bg-[#1e293b] border border-rose-500/40 rounded-2xl p-6 md:p-8 max-w-lg w-full shadow-2xl text-center animate-fade-in">
-            <div className="w-16 h-16 bg-rose-950/80 border border-rose-500/50 rounded-full flex items-center justify-center mx-auto mb-4 text-rose-400">
-              <AlertOctagon size={32} />
+        <div className="min-h-dvh bg-[#0b1120] text-slate-100 flex items-center justify-center p-4">
+          <div className="bg-[#131c2e] border border-rose-500/40 rounded-2xl p-6 md:p-8 max-w-lg w-full shadow-xl text-center animate-fade-in">
+            <div className="w-14 h-14 bg-rose-950/80 border border-rose-500/40 rounded-full flex items-center justify-center mx-auto mb-4 text-rose-400">
+              <AlertOctagon size={28} />
             </div>
 
-            <h2 className="text-lg md:text-xl font-bold text-gray-100 mb-2">
+            <h2 className="text-lg md:text-xl font-bold text-slate-100 mb-2">
               حدث خطأ غير متوقع في واجهة التطبيق
             </h2>
 
-            <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-              تم احتواء الخطأ البرمجي بنجاح بواسطة طبقة الحماية (Error Boundary) لمنع انهيار التطبيق بالكامل.
+            <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+              تم احتواء الخطأ البرمجي بواسطة طبقة الحماية (Error Boundary) لمنع توقف التطبيق بالكامل.
             </p>
 
             {this.state.error && (
-              <div className="bg-[#0f172a] border border-[#334155] rounded-xl p-3 text-left font-mono text-[11px] text-rose-300 max-h-36 overflow-auto mb-6 text-direction-ltr">
+              <div
+                dir="ltr"
+                className="bg-[#0b1120] border border-slate-700/70 rounded-xl p-3 text-left font-mono text-[11px] text-rose-300 max-h-36 overflow-auto mb-6"
+              >
                 {this.state.error.name}: {this.state.error.message}
               </div>
             )}
 
-            <div className="flex justify-center gap-3">
+            <div className="flex justify-center">
               <button
+                type="button"
                 onClick={this.handleReset}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-bold rounded-xl text-xs shadow-lg transition-all"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
-                <RotateCcw size={15} /> إعادة تحميل الصفحة
+                <RotateCcw size={15} />
+                إعادة تحميل التطبيق
               </button>
             </div>
           </div>

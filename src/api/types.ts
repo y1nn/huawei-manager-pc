@@ -1,3 +1,54 @@
+export type AppMode = 'live' | 'demo';
+
+export type ConnectionPhase =
+  | 'DEMO'
+  | 'IDLE'
+  | 'CONNECTING'
+  | 'OFFLINE'
+  | 'UNAUTHENTICATED'
+  | 'AUTHENTICATED';
+
+export type PollScope = 'core' | 'signal' | 'traffic' | 'antenna' | 'devices';
+
+export interface RouterCapabilities {
+  modelName: string;
+  supports5G: boolean;
+  supportsBattery: boolean;
+  supportsDualBandWifi: boolean;
+  supportsAntennaSwitch: boolean;
+  supported4gHex: string; // actual router 'All' LTE bitmask from /api/net/net-mode-list
+  maxDlModulation: '64QAM' | '256QAM';
+}
+
+export interface LoginStateInfo {
+  loggedIn: boolean;
+  passwordType: number;
+  username?: string;
+}
+
+export interface NetModeInfo {
+  networkMode: string;
+  networkBand: string;
+  lteBand: string;
+  networkOption?: string;
+}
+
+export interface SupportedBandsInfo {
+  supported4gHex: string;
+  supported4gBands: string[];
+  access: string;
+}
+
+/** Huawei B525s-65a HiLink antenna enum: 0=Auto, 1=Internal, 2=External */
+export type AntennaTypeCode = 0 | 1 | 2;
+
+export interface AntennaInfo {
+  type: AntennaTypeCode;
+  status: string;
+  port1?: string;
+  port2?: string;
+}
+
 export interface SignalInfo {
   rssi: number;
   rsrp: number;
@@ -18,7 +69,6 @@ export interface SignalInfo {
   ulBandwidth: string;
   networkType: '2G' | '3G' | '4G' | '4G+' | '5G' | '';
   arfcn: string;
-  // Advanced Cellular Metrics (from Huawei Web Engine)
   dlMcs0?: string;
   dlMcs1?: string;
   ulMcs?: string;
@@ -41,6 +91,16 @@ export interface SignalInfo {
   nrDlBw?: string;
   nrUlBw?: string;
   antennaStatus?: string;
+}
+
+export interface SignalHistoryPoint {
+  timestamp: number;
+  rsrp: number;
+  sinr: number;
+  rsrq: number;
+  rssi: number;
+  downloadRate: number;
+  uploadRate: number;
 }
 
 export interface DeviceInfo {
@@ -89,6 +149,7 @@ export interface ConnectionStatus {
   connectionStatus: number;
   signalStrength: number;
   currentNetworkType: number;
+  currentNetworkTypeEx: number;
   roamingStatus: number;
   simStatus: number;
   wifiStatus: number;
@@ -97,6 +158,9 @@ export interface ConnectionStatus {
   batteryStatus: string;
   batteryLevel: string;
   batteryPercent: string;
+  primaryDns?: string;
+  secondaryDns?: string;
+  endcStatus?: string;
 }
 
 export interface PlmnInfo {
@@ -151,9 +215,9 @@ export interface GuestWifiSettings {
 }
 
 export interface WlanSettings {
-  wifi24: WlanBandSettings;
-  wifi5: WlanBandSettings;
-  guestWifi?: GuestWifiSettings;
+  wifi24: WlanBandSettings | null;
+  wifi5: WlanBandSettings | null;
+  guestWifi?: GuestWifiSettings | null;
 }
 
 export interface WlanBasicSettings {
@@ -182,7 +246,8 @@ export interface BlockedHost {
 }
 
 export interface MacFilterSettings {
-  policy: number;
+  /** 0 = Disabled, 1 = Whitelist, 2 = Blacklist */
+  policy: 0 | 1 | 2;
   macList: string[];
 }
 
@@ -194,19 +259,6 @@ export interface BandItem {
   type: 'FDD' | 'TDD' | '5G-NR';
 }
 
-export interface AuthState {
-  isLoggedIn: boolean;
-  sessionId: string;
-  token: string;
-  passwordType: number;
-}
-
-export interface RouterConfig {
-  host: string;
-  username: string;
-  password: string;
-}
-
 export type SignalQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'bad';
 
 export interface SignalQualityResult {
@@ -215,6 +267,8 @@ export interface SignalQualityResult {
   color: string;
   label: string;
 }
+
+export type SmsBoxType = 1 | 2;
 
 export interface SmsMessage {
   index: string;
@@ -245,9 +299,34 @@ export interface LoginResult {
   code?: string;
 }
 
+export interface ActionResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+}
+
+export interface UssdResponse {
+  ok: boolean;
+  response: string;
+  error?: string;
+  code?: string;
+}
+
+/** Legacy alias kept for compatibility with callers expecting UssdResult */
 export interface UssdResult {
   content: string;
   type?: number;
   error?: boolean;
   code?: string;
+}
+
+export type ToastLevel = 'success' | 'error' | 'warning' | 'info';
+
+export interface ToastItem {
+  id: string;
+  level: ToastLevel;
+  title: string;
+  message?: string;
+  createdAt: number;
+  durationMs: number;
 }

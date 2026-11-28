@@ -1,643 +1,554 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { useApp } from '../App';
-import CircularGauge from '../components/CircularGauge';
-import NotificationBanner, { type NotificationType } from '../components/NotificationBanner';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Volume2,
   VolumeX,
   Compass,
   Radio,
   Award,
-  Cpu,
-  RefreshCw,
   RotateCcw,
-  Check,
   Target,
-  Sparkles,
   ExternalLink,
-  Info,
-  Lock,
+  Bookmark,
+  Loader2,
+  Check,
+  AlertCircle,
+  Play,
 } from 'lucide-react';
-import type { SignalInfo } from '../api/types';
-import { calcAntennaAlignmentScore } from '../utils/signalCalc';
-import { decodeTowerCell } from '../utils/bandInfo';
-import { ipHunterService } from '../utils/ipHunterService';
+import AuthGate from '../components/AuthGate';
+import CircularGauge from '../components/CircularGauge';
+import {
+  getActiveRouterClient,
+  toast,
+  useConnection,
+  useTelemetrySlice,
+} from '../core/state/appStore';
+import { pollingCoordinator, usePollingScopes } from '../core/state/PollingCoordinator';
+import type { AntennaTypeCode } from '../api/types';
+import { calcAntennaAlignmentScore, calcSignalQuality } from '../utils/signalCalc';
+import { decodeEarfcn, decodeTowerCell } from '../utils/bandInfo';
+import { ipHunterService, useIpHunter } from '../utils/ipHunterService';
+
+const ANTENNA_MODES: Array<{ code: AntennaTypeCode; label: string; desc: string }> = [
+  { code: 0, label: 'تلقائي (Auto)', desc: 'يختار الراوتر الهوائي تلقائياً' },
+  { code: 1, label: 'داخلي (Internal)', desc: 'الهوائي المدمج داخل الراوتر' },
+  { code: 2, label: 'خارجي (External)', desc: 'منافذ SMA الخلفية للهوائي الخارجي' },
+];
 
 export default function AntennaAlignment() {
-  const { api } = useApp();
-  const [signal, setSignal] = useState<SignalInfo | null>(null);
+  // Strictly non-overlapping polling via PollingCoordinator (NO unguarded setInterval!)
+  usePollingScopes(['signal', 'antenna'], 900);
+
+  const { capabilities } = useConnection();
+  const signal = useTelemetrySlice((s) => s.signal);
+  const antenna = useTelemetrySlice((s) => s.antenna);
+  const plmn = useTelemetrySlice((s) => s.plmn);
+  const hunter = useIpHunter();
+
   const [soundEnabled, setSoundEnabled] = useState(false);
-  const [peakSinr, setPeakSinr] = useState<number>(-99);
-  const [peakRsrp, setPeakRsrp] = useState<number>(-140);
+  const [peakSinr, setPeakSinr] = useState<number | null>(null);
+  const [peakRsrp, setPeakRsrp] = useState<number | null>(null);
   const [peakScore, setPeakScore] = useState<number>(0);
   const [newPeakFlash, setNewPeakFlash] = useState(false);
-  const [antennaInfo, setAntennaInfo] = useState<{ port1: string; port2: string; status: string; type: string }>({
-    port1: 'Internal',
-    port2: 'Internal',
-    status: 'Internal',
-    type: '0',
-  });
-  const [selectedAntMode, setSelectedAntMode] = useState('0');
+
+  const [selectedAntMode, setSelectedAntMode] = useState<AntennaTypeCode>(0);
   const [isSavingAntenna, setIsSavingAntenna] = useState(false);
-  const [preferredTower, setPreferredTower] = useState(ipHunterService.getConfig().preferredTower);
 
-  useEffect(() => {
-    const unsub = ipHunterService.subscribe(s => {
-      setPreferredTower(s.preferredTower);
-    });
-    return unsub;
-  }, []);
-
-  const [notification, setNotification] = useState<{
-    message: string;
-    type: NotificationType;
-    title?: string;
-  } | null>(null);
-
+  // Refs for clean peak tracking (zero React 19 state-updater mutation bug) & audio cleanup
+  const peakSinrRef = useRef<number | null>(null);
+  const peakRsrpRef = useRef<number | null>(null);
+  const peakScoreRef = useRef<number>(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const nextBeepTimeRef = useRef<number>(0);
-  const isMountedRef = useRef(true);
-  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeOscillatorsRef = useRef<Set<OscillatorNode>>(new Set());
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (message: string, type: NotificationType = 'info', title?: string, duration = 4000) => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setNotification({ message, type, title });
-    if (duration > 0) {
-      toastTimeoutRef.current = setTimeout(() => {
-        if (isMountedRef.current) setNotification(null);
-      }, duration);
-    }
-  };
-
+  // Sync selected antenna mode from live telemetry
   useEffect(() => {
-    isMountedRef.current = true;
+    if (antenna && (antenna.type === 0 || antenna.type === 1 || antenna.type === 2)) {
+      setSelectedAntMode(antenna.type);
+    }
+  }, [antenna]);
+
+  // Cleanup AudioContext, active oscillators, and timers on unmount
+  useEffect(() => {
     return () => {
-      isMountedRef.current = false;
-      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-      // Clean up audio context to prevent audio leaks
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      for (const osc of activeOscillatorsRef.current) {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch {
+          // Ignore already stopped oscillators
+        }
+      }
+      activeOscillatorsRef.current.clear();
+
       if (audioCtxRef.current) {
         try {
           if (audioCtxRef.current.state !== 'closed') {
-            audioCtxRef.current.close().catch(() => {});
+            void audioCtxRef.current.close();
           }
-        } catch { /* ignore */ }
+        } catch {
+          // Ignore close error
+        }
         audioCtxRef.current = null;
       }
     };
   }, []);
 
-  const fetchAntenna = useCallback(async () => {
+  const ensureAudioContextFromGesture = (): AudioContext | null => {
     try {
-      const data = await api.getAntennaType();
-      if (!isMountedRef.current) return;
-      setAntennaInfo(data);
-      setSelectedAntMode(data.type || '0');
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        void audioCtxRef.current.resume();
+      }
+      return audioCtxRef.current;
     } catch {
-      /* ignore */
-    }
-  }, [api]);
-
-  useEffect(() => {
-    fetchAntenna();
-  }, [fetchAntenna]);
-
-  const handleSaveAntenna = async () => {
-    setIsSavingAntenna(true);
-    showToast('جاري تغيير منفذ الهوائي وإرسال الأمر للراوتر...', 'loading', 'منافذ الهوائي', 0);
-
-    try {
-      const ok = await api.setAntennaType(selectedAntMode);
-      if (!isMountedRef.current) return;
-      if (ok) {
-        showToast('تم تطبيق وحفظ نمط الهوائي بنجاح', 'success', 'اكتمل التغيير');
-        fetchAntenna();
-      } else {
-        showToast('لم يتم حفظ الهوائي (قد لا يدعم الموديل التبديل البرمجي للمنافذ)', 'warning');
-      }
-    } catch {
-      if (isMountedRef.current) {
-        showToast('خطأ في الاتصال بالراوتر أثناء تغيير منفذ الهوائي', 'error');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsSavingAntenna(false);
-      }
+      return null;
     }
   };
 
-  // توليد نغمة احتفالية عند تحقيق رقم قياسي جديد
-  const playNewPeakChime = useCallback(() => {
-    if (!soundEnabled) return;
+  const playTone = (frequency: number, durationSec: number, volume = 0.08, type: OscillatorType = 'sine') => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || ctx.state !== 'running') return;
     try {
-      if (!audioCtxRef.current) {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume();
-      }
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc1.type = 'triangle';
-      osc2.type = 'sine';
-      osc1.frequency.setValueAtTime(880, ctx.currentTime); // A5
-      osc2.frequency.setValueAtTime(1320, ctx.currentTime + 0.08); // E6
-
-      gain.gain.setValueAtTime(0.12, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
-
-      osc1.connect(gain);
-      osc2.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc1.start(ctx.currentTime);
-      osc1.stop(ctx.currentTime + 0.09);
-      osc2.start(ctx.currentTime + 0.08);
-      osc2.stop(ctx.currentTime + 0.29);
-    } catch { /* ignore */ }
-  }, [soundEnabled]);
-
-  // نغمة التوجيه الراديوي المتسارعة
-  const playBeep = useCallback((sinr: number, _rsrp: number) => {
-    if (!soundEnabled) return;
-
-    try {
-      if (!audioCtxRef.current) {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume();
-      }
-
-      // حساب التردد الصوتي بناءً على SINR و RSRP
-      const clampedSinr = Math.max(-10, Math.min(30, sinr));
-      const freq = 400 + ((clampedSinr + 10) / 40) * 850;
-
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-
-      gain.gain.setValueAtTime(0.09, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, ctx.currentTime);
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSec);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
 
-      osc.start();
-      osc.stop(ctx.currentTime + 0.12);
-    } catch {
-      /* ignore audio error */
-    }
-  }, [soundEnabled]);
+      activeOscillatorsRef.current.add(osc);
+      osc.onended = () => {
+        activeOscillatorsRef.current.delete(osc);
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore
+        }
+      };
 
-  const testAudioTone = () => {
-    try {
-      if (!audioCtxRef.current) {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume();
-      }
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(800, ctx.currentTime);
-      gain.gain.setValueAtTime(0.1, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.21);
-      showToast('🔊 نغمة تجريبية تعمل بنجاح. مستوى الصوت مضبوط.', 'info', undefined, 2000);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + durationSec + 0.01);
     } catch {
-      showToast('تعذر تشغيل الصوت في المتصفح', 'warning');
+      // Ignore audio errors
     }
   };
 
-  const fetchFastSignal = useCallback(async () => {
-    try {
-      const sig = await api.getSignal();
-      if (!isMountedRef.current) return;
-      if (sig) {
-        setSignal(sig);
-
-        // حساب مؤشر التوجيه
-        const alignment = calcAntennaAlignmentScore(sig.sinr, sig.rsrp);
-
-        // Safe functional state peak updates with new peak audio detection
-        let isNewPeak = false;
-        setPeakSinr(prev => {
-          if (sig.sinr > prev && prev !== -99) {
-            isNewPeak = true;
-            return sig.sinr;
-          }
-          return Math.max(prev, sig.sinr);
-        });
-
-        if (sig.rsrp !== 0) {
-          setPeakRsrp(prev => {
-            if (sig.rsrp > prev && prev !== -140) {
-              isNewPeak = true;
-              return sig.rsrp;
-            }
-            return Math.max(prev, sig.rsrp);
-          });
-        }
-
-        setPeakScore(prev => Math.max(prev, alignment.score));
-
-        if (isNewPeak) {
-          setNewPeakFlash(true);
-          playNewPeakChime();
-          setTimeout(() => setNewPeakFlash(false), 800);
-        }
-
-        // Trigger audio beep with interval based on alignment score
-        const now = Date.now();
-        // معدل النبضات يتسارع من 900ms عند الإشارة الضعيفة إلى 110ms عند البؤرة المثالية
-        const interval = Math.max(110, Math.round(950 - alignment.score * 8.4));
-        if (now - nextBeepTimeRef.current > interval) {
-          nextBeepTimeRef.current = now;
-          playBeep(sig.sinr, sig.rsrp);
-        }
+  const handleToggleSound = () => {
+    if (!soundEnabled) {
+      // Strictly initialize/resume AudioContext inside user click handler (Android WebView compatible!)
+      const ctx = ensureAudioContextFromGesture();
+      if (!ctx) {
+        toast.warning('الصوت غير مدعوم', 'تعذر تهيئة محرك الصوت في هذا المتصفح.');
+        return;
       }
-    } catch {
-      /* ignore */
+      setSoundEnabled(true);
+      setTimeout(() => playTone(740, 0.12, 0.09, 'sine'), 20);
+      toast.info('تم تفعيل التوجيه الصوتي', 'ترتفع حدة النغمة كلما تحسن نقاء الإشارة (SINR).');
+    } else {
+      setSoundEnabled(false);
     }
-  }, [api, playBeep, playNewPeakChime]);
+  };
 
+  const handleTestTone = () => {
+    const ctx = ensureAudioContextFromGesture();
+    if (!ctx) {
+      toast.warning('تعذر تشغيل الصوت', 'تحقق من مستوى الصوت في الجهاز.');
+      return;
+    }
+    setTimeout(() => playTone(880, 0.18, 0.1, 'triangle'), 20);
+  };
+
+  const alignment = useMemo(
+    () =>
+      calcAntennaAlignmentScore(
+        signal?.sinr,
+        signal?.rsrp,
+        signal?.rsrq,
+        capabilities?.maxDlModulation ?? '64QAM'
+      ),
+    [signal?.sinr, signal?.rsrp, signal?.rsrq, capabilities?.maxDlModulation]
+  );
+
+  // Track peaks safely using refs & emit optional alignment beep on each fresh signal reading
   useEffect(() => {
-    fetchFastSignal();
-    const timer = setInterval(fetchFastSignal, 450); // fast polling for antenna aiming
-    return () => clearInterval(timer);
-  }, [fetchFastSignal]);
+    if (!signal) return;
 
-  const resetPeaks = () => {
-    setPeakSinr(-99);
-    setPeakRsrp(-140);
+    const sinrEval = calcSignalQuality('sinr', signal.sinr);
+    const rsrpEval = calcSignalQuality('rsrp', signal.rsrp);
+    let achievedNewPeak = false;
+
+    if (sinrEval.valid) {
+      if (peakSinrRef.current === null || signal.sinr > peakSinrRef.current) {
+        if (peakSinrRef.current !== null) achievedNewPeak = true;
+        peakSinrRef.current = signal.sinr;
+        setPeakSinr(signal.sinr);
+      }
+    }
+
+    if (rsrpEval.valid) {
+      if (peakRsrpRef.current === null || signal.rsrp > peakRsrpRef.current) {
+        if (peakRsrpRef.current !== null) achievedNewPeak = true;
+        peakRsrpRef.current = signal.rsrp;
+        setPeakRsrp(signal.rsrp);
+      }
+    }
+
+    if (alignment.valid && alignment.score > peakScoreRef.current) {
+      if (peakScoreRef.current > 0) achievedNewPeak = true;
+      peakScoreRef.current = alignment.score;
+      setPeakScore(alignment.score);
+    }
+
+    if (achievedNewPeak) {
+      setNewPeakFlash(true);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setNewPeakFlash(false), 1200);
+      if (soundEnabled) {
+        playTone(1046, 0.14, 0.1, 'triangle');
+      }
+    } else if (soundEnabled && sinrEval.valid) {
+      const clampedSinr = Math.max(-10, Math.min(30, signal.sinr));
+      const freq = 380 + ((clampedSinr + 10) / 40) * 840;
+      playTone(freq, 0.1, 0.08, 'sine');
+    }
+  }, [signal, alignment.score, alignment.valid, soundEnabled]);
+
+  const handleResetPeaks = () => {
+    peakSinrRef.current = null;
+    peakRsrpRef.current = null;
+    peakScoreRef.current = 0;
+    setPeakSinr(null);
+    setPeakRsrp(null);
     setPeakScore(0);
-    showToast('تم تصفير الأرقام القياسية المسجلة', 'info', undefined, 2000);
+    setNewPeakFlash(false);
+    toast.info('تم تصفير القيم القياسية', 'ابدأ توجيه الهوائي لتسجيل ذروة جديدة.');
   };
 
-  // تفكيك البرج والخلية هندسياً
-  const towerDetails = signal ? decodeTowerCell(signal.cellId, signal.pci, signal.tac, signal.plmn) : null;
-  const alignmentScore = signal ? calcAntennaAlignmentScore(signal.sinr, signal.rsrp) : null;
+  const handleSaveAntenna = async (modeCode: AntennaTypeCode) => {
+    if (isSavingAntenna) return;
+    setSelectedAntMode(modeCode);
+    setIsSavingAntenna(true);
+    try {
+      const res = await getActiveRouterClient().setAntennaType(modeCode);
+      if (res.ok) {
+        const label = ANTENNA_MODES.find((m) => m.code === modeCode)?.label || String(modeCode);
+        toast.success('تم تغيير منفذ الهوائي', `النمط النشط الآن: ${label}`);
+        pollingCoordinator.triggerNow();
+      } else {
+        toast.error(
+          'فشل تغيير منفذ الهوائي',
+          res.error || 'قد لا يدعم هذا الموديل تبديل الهوائي برمجياً.'
+        );
+      }
+    } catch (err) {
+      toast.error(
+        'خطأ أثناء ضبط الهوائي',
+        err instanceof Error ? err.message : 'تعذر التواصل مع الراوتر.'
+      );
+    } finally {
+      setIsSavingAntenna(false);
+    }
+  };
+
+  const tower = useMemo(() => {
+    if (!signal?.cellId) return null;
+    return decodeTowerCell(
+      signal.cellId,
+      signal.pci,
+      signal.tac,
+      plmn?.numeric || signal.plmn,
+      signal.networkType === '5G'
+    );
+  }, [signal?.cellId, signal?.pci, signal?.tac, signal?.plmn, signal?.networkType, plmn?.numeric]);
+
+  const earfcnInfo = useMemo(
+    () => (signal?.arfcn ? decodeEarfcn(signal.arfcn) : null),
+    [signal?.arfcn]
+  );
+
+  const antennaSwitchSupported = capabilities?.supportsAntennaSwitch ?? true;
 
   return (
-    <div className="animate-fade-in space-y-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-cyan-400 flex items-center gap-2">
-            <Compass size={22} /> أداة توجيه ووزن الأنتينا الخارجية (MIMO Antenna Alignment)
-          </h1>
-          <p className="text-xs text-gray-400 mt-1">
-            تحديث فائق السرعة مع نغمات صوتية إرشادية ذكية لتوجيه الهوائي نحو أفضل برج دون النظر للشاشة
-          </p>
-        </div>
-
-        {/* Sound Controls */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={testAudioTone}
-            className="px-3 py-2 bg-[#162032] hover:bg-slate-800 border border-slate-700 text-gray-300 text-xs font-bold rounded-xl transition-all"
-            title="فحص مكبر الصوت وتجربة النغمة"
-          >
-            تجربة الصوت
-          </button>
-
-          <button
-            onClick={() => {
-              const next = !soundEnabled;
-              setSoundEnabled(next);
-              showToast(
-                next ? 'تم تشغيل المنبه الصوتي. استمع لحدة النغمة أثناء توجيه الهوائي.' : 'تم إيقاف المنبه الصوتي.',
-                next ? 'success' : 'info',
-                undefined,
-                2500
-              );
-            }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs shadow-lg transition-all border active:scale-95 ${
-              soundEnabled
-                ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300 shadow-emerald-950/60 animate-pulse'
-                : 'bg-[#162032] border-slate-700 text-gray-300 hover:text-white'
-            }`}
-          >
-            {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-            <span>{soundEnabled ? '🔊 المنبه الصوتي مفعّل' : '🔇 تشغيل الصوت للتوجيه'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Toast Notification Banner */}
-      {notification && (
-        <NotificationBanner
-          message={notification.message}
-          type={notification.type}
-          title={notification.title}
-          onClose={() => setNotification(null)}
-        />
-      )}
-
-      {/* Antenna Alignment Score Banner (AAI) */}
-      {alignmentScore && (
-        <div className={`p-4 rounded-2xl border transition-all duration-300 ${
-          alignmentScore.score >= 80
-            ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-300'
-            : alignmentScore.score >= 60
-            ? 'bg-cyan-950/40 border-cyan-500/50 text-cyan-300'
-            : alignmentScore.score >= 40
-            ? 'bg-amber-950/40 border-amber-500/50 text-amber-300'
-            : 'bg-red-950/40 border-red-500/50 text-red-300'
-        }`}>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center font-mono font-black text-xl border shadow-lg bg-[#0b1324]" style={{ borderColor: alignmentScore.color, color: alignmentScore.color }}>
-                {alignmentScore.score}%
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <Target size={16} style={{ color: alignmentScore.color }} />
-                  <span className="font-bold text-sm text-gray-100">
-                    مؤشر دقة التوجيه: {alignmentScore.label}
-                  </span>
-                  {newPeakFlash && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950 animate-bounce flex items-center gap-1">
-                      <Sparkles size={11} /> قراءة قياسية جديدة!
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-gray-300 mt-1 leading-relaxed">
-                  {alignmentScore.advice}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 text-xs font-mono shrink-0">
-              <div className="text-center bg-[#0b1324]/80 px-3 py-1.5 rounded-lg border border-slate-700/60">
-                <span className="text-gray-400 block text-[10px]">نقاء SINR (60%)</span>
-                <span className="font-bold text-emerald-400">{alignmentScore.sinrPct}%</span>
-              </div>
-              <div className="text-center bg-[#0b1324]/80 px-3 py-1.5 rounded-lg border border-slate-700/60">
-                <span className="text-gray-400 block text-[10px]">قوة RSRP (40%)</span>
-                <span className="font-bold text-cyan-400">{alignmentScore.rsrpPct}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Audio Tip Banner */}
-      <div className="cyber-card p-4 flex items-center gap-3.5 text-xs text-gray-300 border-cyan-800/40">
-        <Radio className="text-cyan-400 shrink-0" size={22} />
-        <div className="leading-relaxed">
-          <b className="text-cyan-300">كيف ترشدك النغمات الصوتية على السطح؟</b> تصدر الأداة نغمات متسارعة وذات حدة صوتية أعلى كلما اقتربت من بؤرة البرج المثالية (ارتفاع SINR وانخفاض RSRP)، وعند تحطيم الرقم القياسي يصدر رنين احتفالي مزدوج ينبهك للتوقف وتثبيت الهوائي فوراً!
-        </div>
-      </div>
-
-      {/* Primary Gauges & Peak Record */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {signal && (
-            <>
-              <CircularGauge label="SINR" subtitle="نقاء الإشارة والتشويش" value={signal.sinr} type="sinr" unit="dB" size={155} />
-              <CircularGauge label="RSRP" subtitle="قوة استقبال الإشارة" value={signal.rsrp} type="rsrp" unit="dBm" size={155} />
-              <CircularGauge label="RSRQ" subtitle="جودة الإشارة الكلية" value={signal.rsrq} type="rsrq" unit="dB" size={155} />
-              <CircularGauge label="RSSI" subtitle="مستوى الإشارة المستقبلة" value={signal.rssi} type="rssi" unit="dBm" size={155} />
-            </>
-          )}
-        </div>
-
-        {/* Peak Record Card */}
-        <div className="cyber-card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4 border-b border-slate-700/60 pb-3">
-              <h3 className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                <Award size={18} /> الأرقام القياسية المسجلة (Peak Records)
-              </h3>
-              <button
-                onClick={resetPeaks}
-                className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold transition-colors"
-                title="تصفير الأرقام القياسية"
+    <AuthGate title="توجيه الأنتينا">
+      <div className="space-y-4 sm:space-y-5 animate-fade-in">
+        {/* Composite Alignment Score & Audio Controls */}
+        <section
+          className={`cyber-card p-4 sm:p-5 border transition-colors ${
+            newPeakFlash ? 'border-emerald-400/80' : ''
+          }`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div
+                className="w-16 h-16 rounded-2xl border flex flex-col items-center justify-center shrink-0"
+                style={{
+                  borderColor: `${alignment.color}66`,
+                  backgroundColor: `${alignment.color}18`,
+                  color: alignment.color,
+                }}
               >
-                <RotateCcw size={12} /> تصفير
-              </button>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60">
-                <div className="text-gray-400 text-xs mb-1">أعلى نقاء مسجل (Peak SINR):</div>
-                <div className="text-2xl font-mono font-black text-emerald-400" dir="ltr">
-                  {peakSinr > -50 ? `${peakSinr} dB` : '-'}
-                </div>
+                <span dir="ltr" className="text-2xl font-mono font-black leading-none tabular-nums">
+                  {alignment.valid ? alignment.score : '—'}
+                </span>
+                <span className="text-[10px] font-bold opacity-80 mt-0.5">/ 100</span>
               </div>
 
-              <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60">
-                <div className="text-gray-400 text-xs mb-1">أقوى إشارة مسجلة (Peak RSRP):</div>
-                <div className="text-2xl font-mono font-black text-cyan-400" dir="ltr">
-                  {peakRsrp > -135 ? `${peakRsrp} dBm` : '-'}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Compass size={16} className="text-cyan-400" />
+                  <h2 className="text-base font-bold text-slate-100">
+                    مؤشر دقة توجيه الهوائي (AAI)
+                  </h2>
+                  <span
+                    className="text-xs font-bold px-2.5 py-0.5 rounded-full border"
+                    style={{
+                      color: alignment.color,
+                      borderColor: `${alignment.color}55`,
+                      backgroundColor: `${alignment.color}18`,
+                    }}
+                  >
+                    {alignment.label}
+                  </span>
                 </div>
-              </div>
-
-              <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60">
-                <div className="text-gray-400 text-xs mb-1">أعلى دقة توجيه (Peak Score):</div>
-                <div className="text-xl font-mono font-black text-amber-400" dir="ltr">
-                  {peakScore > 0 ? `${peakScore}%` : '-'}
-                </div>
+                <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+                  {alignment.advice}
+                </p>
               </div>
             </div>
-          </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-700/60 text-[10px] text-gray-400 leading-relaxed">
-            💡 نصيحة مهندس الترددات: حرك الهوائي ببطء شديد بزاوية 5 درجات ثم انتظر ثانيتين حتى يستقر الراوتر ويقفل التضمين الأفضل.
-          </div>
-        </div>
-      </div>
-
-      {/* Advanced Tower Decomposition Card */}
-      {towerDetails && signal && (
-        <div className="cyber-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-slate-700/60 pb-3">
-            <div className="flex items-center gap-2">
-              <Radio className="text-cyan-400" size={18} />
-              <h3 className="text-xs sm:text-sm font-bold text-gray-200">
-                بيانات البرج والقطاع المستهدف (Cell & Tower Engineering)
-              </h3>
-            </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  if (signal) {
-                    const isPreferred = Boolean(
-                      preferredTower &&
-                      String(signal.cellId) === String(preferredTower.cellId) &&
-                      String(signal.pci) === String(preferredTower.pci)
-                    );
-                    if (isPreferred) {
-                      ipHunterService.clearPreferredTower();
-                      showToast('تم إلغاء اعتماد البرج', 'info');
-                    } else {
-                      ipHunterService.savePreferredTowerFromSignal(signal);
-                      showToast('✅ تم اعتماد هذا البرج كبرج رئيسي ومراقبته بنجاح', 'success');
-                    }
-                  }
-                }}
-                className={`text-xs px-2.5 py-1 rounded-xl border font-bold flex items-center gap-1.5 transition-all shadow-sm ${
-                  preferredTower &&
-                  signal &&
-                  String(signal.cellId) === String(preferredTower.cellId) &&
-                  String(signal.pci) === String(preferredTower.pci)
-                    ? 'bg-purple-950/70 border-purple-500/60 text-purple-300'
-                    : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-gray-300'
+                onClick={handleToggleSound}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  soundEnabled
+                    ? 'bg-emerald-950/85 border-emerald-500/60 text-emerald-300'
+                    : 'bg-slate-800 hover:bg-slate-700 border-slate-600/70 text-slate-200'
                 }`}
-                title="تثبيت واعتماد هذا البرج ومراقبته"
               >
-                <Lock size={12} className="text-purple-400" />
-                <span>
-                  {preferredTower &&
-                  signal &&
-                  String(signal.cellId) === String(preferredTower.cellId) &&
-                  String(signal.pci) === String(preferredTower.pci)
-                    ? 'البرج المعتمد (محفوظ)'
-                    : 'اعتماد كبرج رئيسي'}
-                </span>
+                {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                <span>{soundEnabled ? 'الصوت: يعمل' : 'تفعيل التوجيه الصوتي'}</span>
               </button>
 
-              {towerDetails.enodebId > 0 && (
-                <a
-                  href={towerDetails.cellMapperUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold underline"
-                >
-                  <span>التحقق على خريطة CellMapper</span>
-                  <ExternalLink size={12} />
-                </a>
+              <button
+                type="button"
+                onClick={handleTestTone}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0b1120] hover:bg-slate-800 border border-slate-700/70 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                <Play size={13} />
+                اختبار الصوت
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetPeaks}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0b1120] hover:bg-slate-800 border border-slate-700/70 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                <RotateCcw size={13} />
+                تصفير الذروة
+              </button>
+            </div>
+          </div>
+
+          {/* Peak Metrics Strip */}
+          <div className="grid grid-cols-3 gap-2.5 mt-4 pt-4 border-t border-slate-800">
+            <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+              <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Award size={12} className="text-emerald-400" />
+                أعلى SINR مسجل
+              </div>
+              <div dir="ltr" className="text-lg font-mono font-black text-emerald-300 tabular-nums text-left mt-0.5">
+                {peakSinr !== null ? `${peakSinr} dB` : '—'}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+              <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Award size={12} className="text-cyan-400" />
+                أقوى RSRP مسجل
+              </div>
+              <div dir="ltr" className="text-lg font-mono font-black text-cyan-300 tabular-nums text-left mt-0.5">
+                {peakRsrp !== null ? `${peakRsrp} dBm` : '—'}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+              <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Target size={12} className="text-amber-400" />
+                أعلى مؤشر توجيه
+              </div>
+              <div dir="ltr" className="text-lg font-mono font-black text-amber-300 tabular-nums text-left mt-0.5">
+                {peakScore > 0 ? `${peakScore}%` : '—'}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Live 4 RF Gauges (SINR First for Alignment) */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <CircularGauge label="SINR" subtitle="الأهم لتوجيه الهوائي" value={signal?.sinr} type="sinr" unit="dB" />
+          <CircularGauge label="RSRP" subtitle="قوة الإشارة" value={signal?.rsrp} type="rsrp" unit="dBm" />
+          <CircularGauge label="RSRQ" subtitle="جودة الاستقبال" value={signal?.rsrq} type="rsrq" unit="dB" />
+          <CircularGauge label="RSSI" subtitle="الطاقة الكلية" value={signal?.rssi} type="rssi" unit="dBm" />
+        </section>
+
+        {/* Antenna Port Mode Selector & 3GPP Tower Identity */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Antenna Port Selector (5 cols) */}
+          <div className="lg:col-span-5 cyber-card p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Radio size={17} className="text-cyan-400" />
+                <h3 className="text-sm font-bold text-slate-100">تبديل منفذ الهوائي</h3>
+              </div>
+              {antenna?.status && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-cyan-300 font-bold">
+                  {antenna.status}
+                </span>
               )}
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-[#0b1324] p-3 rounded-xl border border-slate-700/60">
-              <div className="text-[10px] text-gray-400 mb-0.5">رقم البرج (eNodeB ID):</div>
-              <div className="font-mono text-cyan-300 font-bold text-sm">
-                {towerDetails.enodebId > 0 ? `${towerDetails.enodebId} (${towerDetails.enodebHex})` : '-'}
+            {!antennaSwitchSupported && (
+              <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-2">
+                <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
+                <span>هذا الراوتر لا يعلن عن دعم تبديل منافذ الهوائي برمجياً.</span>
               </div>
+            )}
+
+            <div className="space-y-2">
+              {ANTENNA_MODES.map((m) => {
+                const isSelected = selectedAntMode === m.code;
+                return (
+                  <button
+                    key={m.code}
+                    type="button"
+                    disabled={!antennaSwitchSupported || isSavingAntenna}
+                    onClick={() => void handleSaveAntenna(m.code)}
+                    className={`w-full p-3 rounded-xl border text-right flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-50 ${
+                      isSelected
+                        ? 'bg-cyan-950/85 border-cyan-500/60 text-slate-50'
+                        : 'bg-[#0b1120] border-slate-800 hover:border-slate-600 text-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-bold">{m.label}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">{m.desc}</div>
+                    </div>
+                    <div className="shrink-0">
+                      {isSavingAntenna && isSelected ? (
+                        <Loader2 size={16} className="text-cyan-400 animate-spin" />
+                      ) : isSelected ? (
+                        <Check size={16} className="text-cyan-400" />
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="bg-[#0b1324] p-3 rounded-xl border border-slate-700/60">
-              <div className="text-[10px] text-gray-400 mb-0.5">رقم القطاع (Sector ID):</div>
-              <div className="font-mono text-emerald-400 font-bold text-sm">
-                {towerDetails.sectorId >= 0 && towerDetails.eci > 0 ? `${towerDetails.sectorId} (${towerDetails.sectorHex})` : '-'}
-              </div>
-            </div>
-
-            <div className="bg-[#0b1324] p-3 rounded-xl border border-slate-700/60">
-              <div className="text-[10px] text-gray-400 mb-0.5">معرف الخلية الكامل (ECI):</div>
-              <div className="font-mono text-gray-200 font-bold text-sm">
-                {towerDetails.eci > 0 ? `${towerDetails.eci}` : signal.cellId || '-'}
-              </div>
-            </div>
-
-            <div className="bg-[#0b1324] p-3 rounded-xl border border-slate-700/60">
-              <div className="text-[10px] text-gray-400 mb-0.5">معرف البرج الفيزيائي (PCI):</div>
-              <div className="font-mono text-amber-300 font-bold text-sm">
-                {towerDetails.pci > 0 ? `${towerDetails.pci} (PSS ${towerDetails.pss} / SSS ${towerDetails.sss})` : signal.pci || '-'}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 bg-[#0b1324] p-3 rounded-xl border border-slate-700/60 flex flex-wrap items-center justify-between text-xs text-gray-300 gap-2">
-            <div>
-              <span className="text-gray-400">توجيه القطاع التقريبي: </span>
-              <span className="font-bold text-cyan-300">{towerDetails.sectorOrientation}</span>
-            </div>
-            {towerDetails.crsInterferenceWarning && (
-              <div className="text-[11px] text-amber-400 flex items-center gap-1 font-bold">
-                <Info size={13} /> تنبيه: قناة التزامن PSS=0 قد تتأثر بتداخل CRS إذا وجد برج مجاور بنفس التردد
+            {(antenna?.port1 || antenna?.port2) && (
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800 text-xs">
+                <div className="p-2.5 rounded-xl bg-[#0b1120] border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block">المنفذ 1</span>
+                  <span className="font-bold text-slate-200">{antenna.port1 || '—'}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#0b1120] border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block">المنفذ 2</span>
+                  <span className="font-bold text-slate-200">{antenna.port2 || '—'}</span>
+                </div>
               </div>
             )}
           </div>
-        </div>
-      )}
 
-      {/* Antenna Ports & Switch Hardware Card */}
-      <div className="cyber-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-slate-700/60 pb-3">
-          <div className="flex items-center gap-2">
-            <Cpu className="text-cyan-400" size={18} />
-            <h3 className="text-xs sm:text-sm font-bold text-gray-200">التحكم في منافذ الهوائي المادية (Antenna Hardware Control)</h3>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          {/* Port 1 */}
-          <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-gray-400">المدخل الأول (Port 1):</div>
-              <div className="text-xs font-bold text-gray-200 mt-0.5">SMA Port 1</div>
+          {/* 3GPP Tower Info Card (7 cols) */}
+          <div className="lg:col-span-7 cyber-card p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target size={17} className="text-cyan-400" />
+                <h3 className="text-sm font-bold text-slate-100">هوية البرج الخلوي المستهدف</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                {signal?.cellId && (
+                  <button
+                    type="button"
+                    onClick={() => ipHunterService.savePreferredTower(signal, plmn?.numeric)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-950/75 hover:bg-emerald-900/75 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 cursor-pointer"
+                  >
+                    <Bookmark size={12} />
+                    {hunter.preferredTower?.cellId === signal.cellId
+                      ? 'برج مرجعي محفوظ'
+                      : 'حفظ كبرج مرجعي'}
+                  </button>
+                )}
+                {tower && tower.enodebId > 0 && (
+                  <a
+                    href={tower.cellMapperUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-cyan-300"
+                  >
+                    CellMapper
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
             </div>
-            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-              antennaInfo.port1 === 'External'
-                ? 'bg-amber-950/80 text-amber-300 border-amber-500/50'
-                : 'bg-cyan-950/80 text-cyan-300 border-cyan-500/50'
-            }`}>
-              {antennaInfo.port1 === 'External' ? 'خارجي (External)' : 'داخلي (Internal)'}
-            </span>
-          </div>
 
-          {/* Port 2 */}
-          <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-gray-400">المدخل الثاني (Port 2):</div>
-              <div className="text-xs font-bold text-gray-200 mt-0.5">SMA Port 2</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">eNodeB ID</span>
+                <span dir="ltr" className="font-mono font-black text-slate-100 tabular-nums block text-left">
+                  {tower && tower.enodebId > 0 ? tower.enodebId : '—'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">Sector ID</span>
+                <span dir="ltr" className="font-mono font-black text-cyan-300 tabular-nums block text-left">
+                  {tower && tower.eci > 0 ? tower.sectorId : '—'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">PCI (PSS / SSS)</span>
+                <span dir="ltr" className="font-mono font-bold text-slate-100 tabular-nums block text-left">
+                  {tower && tower.pci !== null
+                    ? `${tower.pci} (${tower.pss}/${tower.sss})`
+                    : '—'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">التردد (Band)</span>
+                <span dir="ltr" className="font-mono font-bold text-emerald-300 block text-left">
+                  {signal?.band ? `B${signal.band}` : '—'}
+                  {earfcnInfo ? ` (${earfcnInfo.duplex})` : ''}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">EARFCN / التردد</span>
+                <span dir="ltr" className="font-mono font-bold text-slate-200 tabular-nums block text-left">
+                  {signal?.arfcn || '—'}
+                  {earfcnInfo ? ` · ${earfcnInfo.dlFreqMhz} MHz` : ''}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#0b1120] border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">Cell ID (Decimal)</span>
+                <span dir="ltr" className="font-mono font-bold text-slate-200 tabular-nums block text-left truncate">
+                  {signal?.cellId || '—'}
+                </span>
+              </div>
             </div>
-            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-              antennaInfo.port2 === 'External'
-                ? 'bg-amber-950/80 text-amber-300 border-amber-500/50'
-                : 'bg-cyan-950/80 text-cyan-300 border-cyan-500/50'
-            }`}>
-              {antennaInfo.port2 === 'External' ? 'خارجي (External)' : 'داخلي (Internal)'}
-            </span>
           </div>
-
-          {/* Switcher */}
-          <div className="bg-[#0b1324] p-3.5 rounded-xl border border-slate-700/60 flex items-center gap-2">
-            <select
-              value={selectedAntMode}
-              onChange={e => setSelectedAntMode(e.target.value)}
-              className="flex-1 bg-[#162032] border border-slate-700 rounded-xl px-3 py-2 text-xs text-cyan-300 font-bold focus:outline-none"
-            >
-              <option value="0">تلقائي (Automatic)</option>
-              <option value="1">خارجي فقط (External)</option>
-              <option value="2">داخلي فقط (Internal)</option>
-              <option value="3">مختلط (Mixed / MIMO)</option>
-            </select>
-            <button
-              onClick={handleSaveAntenna}
-              disabled={isSavingAntenna}
-              className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-all shadow shrink-0 flex items-center gap-1.5"
-            >
-              {isSavingAntenna ? (
-                <RefreshCw size={13} className="animate-spin" />
-              ) : (
-                <Check size={13} />
-              )}
-              <span>تطبيق</span>
-            </button>
-          </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </AuthGate>
   );
 }

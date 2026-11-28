@@ -1,60 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  --primary: #0e7490;
-  --primary-dark: #155e75;
-  --accent: #06b6d4;
-  --bg-dark: #0b1120;
-  --bg-card: #162032;
-  --bg-card-hover: #1e293b;
-  --text-primary: #f8fafc;
+  --bg-canvas: #0b1120;
+  --bg-surface: #131c2e;
+  --bg-surface-elevated: #1a263d;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-accent: rgba(6, 182, 212, 0.42);
+  --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --accent-cyan: #06b6d4;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-rose: #ef4444;
 }
 
+html,
 body {
   direction: rtl;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Cairo', 'Tajawal', sans-serif;
-  background-color: var(--bg-dark);
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   margin: 0;
+  padding: 0;
   overflow-x: hidden;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Cairo', 'Tajawal', sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Glassmorphism Cyberpunk Cards */
+/* Crisp hardware-friendly surface cards (NO backdrop-filter blur or transition:all) */
 .cyber-card {
-  background: rgba(30, 41, 59, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(51, 65, 85, 0.6);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 1rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.35);
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .cyber-card:hover {
-  border-color: rgba(6, 182, 212, 0.4);
-  box-shadow: 0 14px 28px -5px rgba(6, 182, 212, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
+  border-color: rgba(148, 163, 184, 0.24);
 }
 
-/* Glow effects */
-.glow-cyan {
-  box-shadow: 0 0 15px rgba(6, 182, 212, 0.35);
+.cyber-card-interactive {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.35);
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-.glow-emerald {
-  box-shadow: 0 0 15px rgba(34, 197, 94, 0.35);
+.cyber-card-interactive:hover {
+  border-color: var(--border-accent);
+  background-color: var(--bg-surface-elevated);
 }
 
-.glow-amber {
-  box-shadow: 0 0 15px rgba(245, 158, 11, 0.35);
+/* Mobile & Android Edge-to-Edge Safe Area Utilities */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
-.glow-rose {
-  box-shadow: 0 0 15px rgba(239, 68, 68, 0.35);
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.ps-safe {
+  padding-inline-start: env(safe-area-inset-left, 0px);
+}
+
+.pe-safe {
+  padding-inline-end: env(safe-area-inset-right, 0px);
+}
+
+/* LTR technical data & tabular numbers for RF metrics, IPs, hex, IMEI */
+.data-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Scrollbars */
@@ -62,52 +86,32 @@ body {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: #0b1120;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #24324a;
   border-radius: 9999px;
-  border: 1px solid #334155;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #0891b2;
 }
 
-/* RTL Number & Technical Data container */
-.data-ltr {
-  direction: ltr !important;
-  unicode-bidi: isolate;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Keyframes & Animations */
-@keyframes pulse-signal {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(0.98); }
-}
-.animate-pulse-signal {
-  animation: pulse-signal 2.5s ease-in-out infinite;
-}
-
+/* Lightweight entrance animation */
 @keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
-.animate-fade-in {
-  animation: fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
 
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-.animate-spin-slow {
-  animation: spin-slow 12s linear infinite;
+.animate-fade-in {
+  animation: fade-in 180ms ease-out;
 }

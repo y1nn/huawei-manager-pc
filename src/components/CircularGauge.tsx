@@ -1,134 +1,130 @@
-import { calcSignalQuality } from '../utils/signalCalc';
+import { memo } from 'react';
+import { calcSignalQuality, type SignalType } from '../utils/signalCalc';
 
-interface CircularGaugeProps {
+export interface CircularGaugeProps {
   label: string;
-  value: number;
-  type: 'rsrp' | 'rsrq' | 'sinr' | 'rssi' | 'rscp' | 'ecio';
+  value: number | null | undefined;
+  type: SignalType;
   unit?: string;
   size?: number;
   subtitle?: string;
 }
 
-export default function CircularGauge({
+function CircularGaugeComponent({
   label,
   value,
   type,
   unit = 'dBm',
-  size = 145,
+  size = 140,
   subtitle,
 }: CircularGaugeProps) {
-  const { percent, color, label: qualityLabel } = calcSignalQuality(type, value);
+  const result = calcSignalQuality(type, value);
+  const hasDisplayValue =
+    result.valid && value !== null && value !== undefined && Number.isFinite(value);
 
-  // SVG Gauge calculations
-  const strokeWidth = 10;
+  const strokeWidth = 9;
   const radius = (size - strokeWidth * 2) / 2;
   const circumference = radius * 2 * Math.PI;
-  // Use a 250-degree arc for a modern tachometer look
-  const arcLength = circumference * 0.72;
-  const strokeDashoffset = arcLength - (arcLength * Math.min(100, Math.max(0, percent))) / 100;
+  // 255-degree tachometer arc
+  const arcLength = circumference * 0.71;
+  const clampedPct = Math.min(100, Math.max(0, result.percent));
+  const strokeDashoffset = arcLength - (arcLength * clampedPct) / 100;
 
   return (
-    <div className="cyber-card p-4 flex flex-col items-center justify-between relative overflow-hidden group">
-      {/* Background ambient glow matching signal color */}
-      <div
-        className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-2xl opacity-15 pointer-events-none transition-all duration-700"
-        style={{ backgroundColor: color }}
-      />
-
-      {/* Header: Label and Quality Badge */}
-      <div className="w-full flex items-center justify-between mb-1 z-10">
-        <div>
-          <span className="text-xs font-bold text-gray-200 block">{label}</span>
-          {subtitle && <span className="text-[10px] text-gray-400 block">{subtitle}</span>}
+    <div className="cyber-card p-3.5 sm:p-4 flex flex-col items-center justify-between relative overflow-hidden">
+      {/* Header: Label & Quality Pill */}
+      <div className="w-full flex items-start justify-between gap-2 mb-1">
+        <div className="min-w-0">
+          <span className="text-xs font-bold text-slate-100 block truncate">{label}</span>
+          {subtitle && (
+            <span className="text-[10px] text-slate-400 block truncate">{subtitle}</span>
+          )}
         </div>
         <span
-          className="text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-sm transition-colors duration-500 flex items-center gap-1"
+          className="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 inline-flex items-center gap-1"
           style={{
-            color: color,
-            borderColor: color + '55',
-            backgroundColor: color + '18',
+            color: result.color,
+            borderColor: `${result.color}55`,
+            backgroundColor: `${result.color}18`,
           }}
         >
-          <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: color }} />
-          {qualityLabel}
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ backgroundColor: result.color }}
+          />
+          {result.label}
         </span>
       </div>
 
-      {/* SVG Circular Arc */}
-      <div className="relative flex items-center justify-center my-1.5" style={{ width: size, height: size }}>
+      {/* Lightweight SVG Circular Arc (no heavy GPU blur filters) */}
+      <div
+        className="relative flex items-center justify-center my-1"
+        style={{ width: size, height: size }}
+      >
         <svg
           width={size}
           height={size}
-          className="transform -rotate-[130deg]"
+          className="transform -rotate-[128deg]"
           viewBox={`0 0 ${size} ${size}`}
+          aria-hidden="true"
         >
-          {/* Subtle Outer Ring */}
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius + 4}
-            stroke="#1e293b"
-            strokeWidth={1}
-            fill="transparent"
-            strokeDasharray="2 4"
-          />
-
-          {/* Background Track Arc */}
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke="#0b1324"
+            stroke="#0b1120"
             strokeWidth={strokeWidth}
             fill="transparent"
             strokeDasharray={`${arcLength} ${circumference}`}
             strokeLinecap="round"
           />
 
-          {/* Value Progress Arc with Glow */}
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={color}
+            stroke={result.color}
             strokeWidth={strokeWidth}
             fill="transparent"
             strokeDasharray={`${arcLength} ${circumference}`}
             strokeDashoffset={strokeDashoffset}
             strokeLinecap="round"
-            className="transition-all duration-700 ease-out"
             style={{
-              filter: `drop-shadow(0 0 6px ${color}88)`,
+              transition: 'stroke-dashoffset 350ms ease-out, stroke 250ms ease',
             }}
           />
         </svg>
 
-        {/* Center Display Value - Strictly LTR to preserve negative sign alignment */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center select-none pointer-events-none">
+        {/* Center Display Value — strictly LTR & tabular-nums so 0 dB SINR and negative dBm render accurately */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
           <div
-            className="text-2xl sm:text-3xl font-mono font-black text-white tracking-tight"
-            style={{ direction: 'ltr', fontVariantNumeric: 'tabular-nums' }}
+            dir="ltr"
+            className="text-2xl sm:text-[26px] font-mono font-black text-slate-50 tracking-tight tabular-nums leading-none"
           >
-            {value !== 0 ? value : '-'}
+            {hasDisplayValue ? value : '—'}
           </div>
-          <div className="text-[11px] font-mono font-bold text-gray-400 mt-0.5 tracking-wider uppercase">
+          <div className="text-[10px] font-mono font-semibold text-slate-400 mt-1 tracking-wider uppercase">
             {unit}
           </div>
         </div>
       </div>
 
-      {/* Footer Percentage Bar */}
-      <div className="w-full mt-1.5 z-10 flex items-center justify-between text-[11px] font-mono text-gray-400 border-t border-slate-700/40 pt-1.5">
+      {/* Compact Footer Progress Bar */}
+      <div className="w-full mt-1 flex items-center justify-between text-[11px] font-mono text-slate-400 border-t border-slate-700/40 pt-2">
         <span className="text-[10px] text-slate-500">0%</span>
         <div className="flex items-center gap-1.5">
-          <div className="w-12 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/50">
+          <div className="w-14 h-1.5 bg-[#0b1120] rounded-full overflow-hidden border border-slate-700/50">
             <div
-              className="h-full rounded-full transition-all duration-700"
-              style={{ width: `${percent}%`, backgroundColor: color }}
+              className="h-full rounded-full"
+              style={{
+                width: `${clampedPct}%`,
+                backgroundColor: result.color,
+                transition: 'width 300ms ease-out',
+              }}
             />
           </div>
-          <span className="font-extrabold text-slate-200 text-xs" style={{ direction: 'ltr' }}>
-            {Math.round(percent)}%
+          <span dir="ltr" className="font-bold text-slate-200 text-xs tabular-nums">
+            {Math.round(clampedPct)}%
           </span>
         </div>
         <span className="text-[10px] text-slate-500">100%</span>
@@ -136,3 +132,6 @@ export default function CircularGauge({
     </div>
   );
 }
+
+const CircularGauge = memo(CircularGaugeComponent);
+export default CircularGauge;

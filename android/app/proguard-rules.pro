@@ -5,17 +5,20 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve Huawei Manager Pro native entrypoints, Capacitor plugin, and Foreground Service
+-keep class com.huaweimanager.pro.MainActivity { *; }
+-keep class com.huaweimanager.pro.HuaweiNetPlugin { *; }
+-keep class com.huaweimanager.pro.TowerGuardService { *; }
+-keep class com.huaweimanager.pro.TowerGuardService$* { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve Capacitor runtime, plugin annotations, and plugin methods
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
+    @com.getcapacitor.annotation.ActivityCallback <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve annotations required by Capacitor reflection at runtime
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
