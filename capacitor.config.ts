@@ -10,7 +10,10 @@ const config: CapacitorConfig = {
   },
   plugins: {
     CapacitorHttp: {
-      enabled: true,
+      enabled: false,
+    },
+    CapacitorCookies: {
+      enabled: false,
     },
   },
 };

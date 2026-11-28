@@ -1,38 +1,38 @@
-
-!.vscode/extensions.json
 # Dependencies & Build
-# Editor & OS
-# Editor directories and files
-# Extracted and binaries
-# Logs
-# Logs & temp
-*.apk
-*.local
-*.log
-*.njsproj
-*.ntvs*
-*.sln
-*.suo
-*.sw?
-*.zip
-.DS_Store
-.idea
-.idea/
-.vscode/
-.vscode/*
-Thumbs.db
+node_modules/
+dist/
+dist-ssr/
+
+# Extracted archives, backups & binaries
 apk_extracted/
 backups/
-dist
-dist-ssr
-dist-ssr/
-dist/
-lerna-debug.log*
-logs
+app.zip
+*.apk
+*.zip
+
+# Android release signing secrets
+*.jks
+*.keystore
+android/keystore.properties
+
+# Logs & local env
 logs/
-node_modules
-node_modules/
+*.log
+*.local
 npm-debug.log*
-pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

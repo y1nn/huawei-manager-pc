@@ -1,550 +1,587 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { useApp } from '../App';
-import type { SmsMessage, SmsCount } from '../api/types';
-import NotificationBanner, { type NotificationType } from '../components/NotificationBanner';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Inbox,
+  Loader2,
   Mail,
+  MailOpen,
+  MessageSquare,
+  Plus,
+  RefreshCw,
   Send,
   Trash2,
-  RefreshCw,
-  Plus,
-  CheckCircle2,
-  MessageSquare,
-  ExternalLink,
   X,
-  ChevronRight,
-  Inbox,
-  Lock,
-  ShieldCheck,
 } from 'lucide-react';
+import type { SmsBoxType, SmsCount, SmsMessage } from '../api/types';
+import { AuthGate } from '../components/AuthGate';
+import {
+  getActiveRouterClient,
+  toast,
+  useConnection,
+} from '../core/state/appStore';
+import { isRouterError } from '../core/transport/RouterTransport';
+import { safeCopyText } from '../utils/safeCopy';
+
+const PAGE_SIZE = 20;
 
 export default function SmsManager() {
-  const { api, host, isDemo, isLoggedIn } = useApp();
+  const connection = useConnection();
+  const isReady = connection.mode === 'demo' || connection.phase === 'AUTHENTICATED';
+
+  const [boxType, setBoxType] = useState<SmsBoxType>(1);
+  const [page, setPage] = useState(1);
+
+  const [smsCount, setSmsCount] = useState<SmsCount | null>(null);
   const [messages, setMessages] = useState<SmsMessage[]>([]);
-  const [count, setCount] = useState<SmsCount | null>(null);
   const [selectedMsg, setSelectedMsg] = useState<SmsMessage | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Compose state
   const [showCompose, setShowCompose] = useState(false);
-  const [toPhone, setToPhone] = useState('');
-  const [textContent, setTextContent] = useState('');
-  const [isSending, setIsSending] = useState(false);
+  const [composePhone, setComposePhone] = useState('');
+  const [composeContent, setComposeContent] = useState('');
+  const [sending, setSending] = useState(false);
 
-  // Deletion modal state
-  const [deleteCandidate, setDeleteCandidate] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Mobile view toggle (list vs message detail)
-  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
+  const loadSms = useCallback(
+    async (targetBox: SmsBoxType, targetPage: number) => {
+      if (!isReady) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-  const [notification, setNotification] = useState<{
-    message: string;
-    type: NotificationType;
-    title?: string;
-  } | null>(null);
+      setLoading(true);
+      setError(null);
 
-  const isMountedRef = useRef(true);
-  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+      try {
+        const client = getActiveRouterClient();
+        const [countRes, listRes] = await Promise.all([
+          client.getSmsCount(controller.signal).catch((err) => {
+            if (isRouterError(err) && (err.code === 'UNSUPPORTED' || err.code === 'HILINK_ERROR')) {
+              return null;
+            }
+            throw err;
+          }),
+          client.getSmsList(targetBox, targetPage, PAGE_SIZE, controller.signal),
+        ]);
 
-  const showToast = (message: string, type: NotificationType = 'info', title?: string, duration = 4000) => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setNotification({ message, type, title });
-    if (duration > 0) {
-      toastTimeoutRef.current = setTimeout(() => {
-        if (isMountedRef.current) setNotification(null);
-      }, duration);
+        if (controller.signal.aborted) return;
+
+        setSmsCount(countRes);
+        setMessages(listRes);
+        setSelectedMsg((prev) => {
+          if (!prev) return listRes[0] ?? null;
+          return listRes.find((m) => m.index === prev.index) ?? listRes[0] ?? null;
+        });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const msg = isRouterError(err)
+          ? err.message
+          : 'تعذر جلب الرسائل القصيرة من الراوتر';
+        setError(msg);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [isReady]
+  );
+
+  useEffect(() => {
+    if (!isReady) return;
+    const timer = setTimeout(() => {
+      void loadSms(boxType, page);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
+  }, [isReady, boxType, page, connection.mode, connection.routerHost, loadSms]);
+
+  const handleBoxSwitch = (nextBox: SmsBoxType) => {
+    if (nextBox === boxType) return;
+    setBoxType(nextBox);
+    setPage(1);
+    setSelectedMsg(null);
+  };
+
+  const handleSelectMessage = async (msg: SmsMessage) => {
+    setSelectedMsg(msg);
+    if (boxType === 1 && msg.status === 0) {
+      const res = await getActiveRouterClient().markSmsRead(msg.index);
+      if (res.ok) {
+        setMessages((prev) =>
+          prev.map((m) => (m.index === msg.index ? { ...m, status: 1 } : m))
+        );
+        setSelectedMsg((prev) => (prev && prev.index === msg.index ? { ...prev, status: 1 } : prev));
+        setSmsCount((prev) =>
+          prev ? { ...prev, localUnread: Math.max(0, prev.localUnread - 1) } : prev
+        );
+      }
     }
   };
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    };
-  }, []);
-
-  const fetchSms = useCallback(async () => {
-    setLoading(true);
+  const handleDeleteSms = async (msg: SmsMessage) => {
+    if (deletingId) return;
+    setDeletingId(msg.index);
     try {
-      // 1. Fetch SMS count first (lightweight GET that warms up/refreshes the session token)
-      const counts = await api.getSmsCount();
-      if (!isMountedRef.current) return;
-      setCount(counts);
-
-      // 2. Fetch SMS message list sequentially
-      let list = await api.getSmsList(1, 20);
-      if (!isMountedRef.current) return;
-
-      // Smart Resilience: If count > 0 but list is empty (e.g. token refreshed mid-flight), retry once
-      if (counts.localInbox > 0 && list.length === 0) {
-        await new Promise(r => setTimeout(r, 350));
-        list = await api.getSmsList(1, 20);
-        if (!isMountedRef.current) return;
-      }
-
-      setMessages(list);
-
-      if (list.length > 0) {
-        setSelectedMsg(prev => {
-          if (!prev) return list[0];
-          const found = list.find(m => m.index === prev.index);
-          return found || list[0];
+      const res = await getActiveRouterClient().deleteSms(msg.index);
+      if (res.ok) {
+        toast.success('تم حذف الرسالة');
+        setMessages((prev) => {
+          const remaining = prev.filter((m) => m.index !== msg.index);
+          setSelectedMsg((curr) =>
+            curr?.index === msg.index ? (remaining[0] ?? null) : curr
+          );
+          return remaining;
         });
+        // Refresh count silently in background
+        getActiveRouterClient()
+          .getSmsCount()
+          .then((c) => setSmsCount(c))
+          .catch(() => {});
       } else {
-        setSelectedMsg(null);
-      }
-    } catch {
-      if (isMountedRef.current) {
-        showToast('تعذر جلب الرسائل من راوتر هواوي', 'error');
+        toast.error('فشل حذف الرسالة', res.error || 'رفض الراوتر حذف الرسالة');
       }
     } finally {
-      if (isMountedRef.current) {
-        setLoading(false);
-      }
+      setDeletingId(null);
     }
-  }, [api]);
+  };
 
-  useEffect(() => {
-    fetchSms();
-  }, [fetchSms, isDemo]);
+  const handleSendSms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
 
-  // Character limit calculations: Arabic = 70 chars per SMS, GSM = 160 chars
-  const isArabic = /[\u0600-\u06FF]/.test(textContent);
-  const maxPerPart = isArabic ? 70 : 160;
-  const partsCount = Math.max(1, Math.ceil(textContent.length / maxPerPart));
+    const cleanPhone = composePhone.replace(/[^\d+]/g, '').trim();
+    const trimmedContent = composeContent.trim();
 
-  const handleSend = async () => {
-    const trimmedPhone = toPhone.trim();
-    const trimmedContent = textContent.trim();
-    if (!trimmedPhone || !trimmedContent) {
-      showToast('الرجاء إدخال رقم الهاتف ونص الرسالة', 'warning', 'بيانات ناقصة');
+    if (!cleanPhone || cleanPhone.length < 3) {
+      toast.error('رقم هاتف غير صالح', 'يرجى إدخال رقم المستلم بشكل صحيح');
+      return;
+    }
+    if (!trimmedContent) {
+      toast.error('نص الرسالة فارغ', 'يرجى كتابة محتوى الرسالة قبل الإرسال');
       return;
     }
 
-    setIsSending(true);
-    showToast('جاري إرسال الرسالة عبر شريحة الراوتر...', 'loading', 'إرسال SMS', 0);
-
+    setSending(true);
     try {
-      const success = await api.sendSms(trimmedPhone, trimmedContent);
-      if (!isMountedRef.current) return;
-
-      if (success) {
-        showToast(`تم إرسال الرسالة بنجاح إلى ${trimmedPhone}`, 'success', 'تم الإرسال');
+      const res = await getActiveRouterClient().sendSms(cleanPhone, trimmedContent);
+      if (res.ok) {
+        toast.success('تم إرسال الرسالة بنجاح', `إلى: ${cleanPhone}`);
+        setComposePhone('');
+        setComposeContent('');
         setShowCompose(false);
-        setTextContent('');
-        setToPhone('');
-        fetchSms();
+        if (boxType === 2) {
+          void loadSms(2, 1);
+          setPage(1);
+        } else {
+          setBoxType(2);
+          setPage(1);
+        }
       } else {
-        showToast('فشل إرسال الرسالة. تأكد من توفر رصيد أو صلاحيات المسؤول.', 'error');
-      }
-    } catch {
-      if (isMountedRef.current) {
-        showToast('خطأ في الاتصال بالراوتر أثناء محاولة إرسال الرسالة', 'error');
+        toast.error('فشل إرسال الرسالة', res.error || 'تعذر إرسال الرسالة عبر الشريحة');
       }
     } finally {
-      if (isMountedRef.current) {
-        setIsSending(false);
-      }
+      setSending(false);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteCandidate) return;
-    setIsDeleting(true);
-
-    try {
-      await api.deleteSms(deleteCandidate);
-      if (!isMountedRef.current) return;
-
-      showToast('تم حذف الرسالة بنجاح من صندوق الوارد', 'success');
-      setMessages(prev => prev.filter(m => m.index !== deleteCandidate));
-      if (selectedMsg?.index === deleteCandidate) {
-        setSelectedMsg(null);
-        setMobileView('list');
-      }
-      setDeleteCandidate(null);
-    } catch {
-      if (isMountedRef.current) {
-        showToast('حدث خطأ أثناء محاولة حذف الرسالة', 'error');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsDeleting(false);
-      }
+  const handleCopyText = async (text: string, label: string) => {
+    const ok = await safeCopyText(text);
+    if (ok) {
+      toast.success(`تم نسخ ${label}`);
+    } else {
+      toast.error('تعذر النسخ إلى الحافظة');
     }
   };
+
+  const totalInCurrentBox = useMemo(() => {
+    if (!smsCount) return messages.length;
+    return boxType === 1
+      ? smsCount.localInbox + smsCount.simInbox
+      : smsCount.localOutbox + smsCount.simOutbox;
+  }, [smsCount, boxType, messages.length]);
+
+  const totalPages = Math.max(1, Math.ceil(totalInCurrentBox / PAGE_SIZE));
+  const hasNextPage = page < totalPages || messages.length === PAGE_SIZE;
+
+  const isUnicode = Array.from(composeContent).some((ch) => ch.charCodeAt(0) > 127);
+  const segmentLimit = isUnicode ? 70 : 160;
+  const segmentCount = Math.max(1, Math.ceil(composeContent.length / segmentLimit));
+
+  const unreadTotal = (smsCount?.localUnread ?? 0) + (smsCount?.simUnread ?? 0);
 
   return (
-    <div className="animate-fade-in space-y-5 max-w-6xl mx-auto">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-cyan-400 flex items-center gap-2">
-            <Mail size={22} /> صندوق الرسائل القصيرة (SMS Manager)
-          </h1>
-          <p className="text-xs text-gray-400 mt-1">
-            إدارة وقراءة رسائل الشريحة وتنبيهات الباقات من STC و Mobily و Zain
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <a
-            href={`http://${host}/html/smsinbox.html`}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-[#162032] hover:bg-[#1e293b] border border-slate-700 text-cyan-300 rounded-xl text-xs font-bold transition-colors shadow"
-            title="فتح صفحة رسائل الراوتر الأصلية"
-          >
-            <ExternalLink size={14} /> صفحة رسائل الراوتر
-          </a>
-
-          <button
-            onClick={() => setShowCompose(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-900/40 transition-all active:scale-95"
-          >
-            <Plus size={16} /> رسالة جديدة
-          </button>
-
-          <button
-            onClick={fetchSms}
-            disabled={loading}
-            className="p-2 bg-[#162032] hover:bg-[#1e293b] border border-slate-700 rounded-xl text-cyan-300 transition-colors disabled:opacity-50"
-            title="تحديث قائمة الرسائل"
-          >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-      </div>
-
-      {/* Toast Notification Banner */}
-      {notification && (
-        <NotificationBanner
-          message={notification.message}
-          type={notification.type}
-          title={notification.title}
-          onClose={() => setNotification(null)}
-        />
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
-          <div className="bg-[#162032] border border-[#334155] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <div className="w-12 h-12 bg-rose-950/80 border border-rose-500/50 rounded-xl flex items-center justify-center mx-auto mb-3 text-rose-400">
-              <Trash2 size={22} />
-            </div>
-            <h3 className="text-base font-bold text-gray-100 text-center mb-2">
-              تأكيد حذف الرسالة
-            </h3>
-            <p className="text-xs text-gray-300 text-center mb-5 leading-relaxed">
-              هل أنت متأكد من حذف هذه الرسالة نهائياً من ذاكرة الشريحة/الراوتر؟ لا يمكن التراجع عن هذا الإجراء.
+    <AuthGate requireAuth={true} title="إدارة الرسائل القصيرة">
+      <div className="space-y-5 flex flex-col animate-fade-in">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-black text-white flex items-center gap-2.5">
+              <MessageSquare className="text-cyan-400" size={22} />
+              <span>الرسائل القصيرة (SMS)</span>
+              {unreadTotal > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 data-ltr">
+                  {unreadTotal} غير مقروءة
+                </span>
+              )}
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              قراءة وإرسال وحذف رسائل شريحة الراوتر مباشرة
             </p>
-            <div className="flex gap-2">
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCompose((prev) => !prev)}
+              className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+            >
+              {showCompose ? <X size={14} /> : <Plus size={14} />}
+              <span>{showCompose ? 'إغلاق الإنشاء' : 'رسالة جديدة'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadSms(boxType, page)}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span>تحديث</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Compose SMS Form */}
+        {showCompose && (
+          <form
+            onSubmit={handleSendSms}
+            className="bg-slate-900/90 border border-cyan-500/30 rounded-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-white flex items-center gap-2">
+                <Send size={15} className="text-cyan-400" />
+                <span>إرسال رسالة قصيرة جديدة</span>
+              </h2>
               <button
                 type="button"
-                onClick={() => setDeleteCandidate(null)}
-                disabled={isDeleting}
-                className="flex-1 py-2.5 bg-[#1e293b] hover:bg-[#334155] rounded-xl text-xs font-bold text-gray-300 transition-colors"
+                onClick={() => setShowCompose(false)}
+                className="p-1 text-slate-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-1">
+                <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                  رقم المستلم
+                </label>
+                <input
+                  type="tel"
+                  value={composePhone}
+                  disabled={sending}
+                  onChange={(e) => setComposePhone(e.target.value)}
+                  placeholder="مثال: 07701234567 أو 218"
+                  dir="ltr"
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-300">نص الرسالة</label>
+                  <span className="text-[11px] text-slate-500 data-ltr">
+                    {composeContent.length} / {segmentLimit} ({segmentCount} رسالة)
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  value={composeContent}
+                  disabled={sending}
+                  onChange={(e) => setComposeContent(e.target.value)}
+                  placeholder="اكتب نص الرسالة هنا..."
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => setShowCompose(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
               >
                 إلغاء
               </button>
               <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={isDeleting}
-                className="flex-1 py-2.5 bg-rose-700 hover:bg-rose-600 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-all shadow flex items-center justify-center gap-1.5"
+                type="submit"
+                disabled={sending || !composePhone.trim() || !composeContent.trim()}
+                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2"
               >
-                {isDeleting ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" />
-                    <span>جاري الحذف...</span>
-                  </>
-                ) : (
-                  <span>حذف الرسالة</span>
-                )}
+                {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                <span>{sending ? 'جاري الإرسال...' : 'إرسال الرسالة'}</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </form>
+        )}
 
-      {/* Login Required Notice for Protected Router SMS */}
-      {!isDemo && !isLoggedIn && (
-        <div className="bg-gradient-to-r from-amber-950/90 to-amber-900/60 border border-amber-500/60 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xl animate-fade-in">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-              <Lock size={20} />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-amber-200">صندوق الرسائل محمي ويتطلب تسجيل الدخول</h4>
-              <p className="text-xs text-amber-300/80 mt-0.5">
-                تتطلب راوترات هواوي تسجيل الدخول المسبق لعرض وقراءة الرسائل النصية ({count?.localInbox || 0} رسالة) وحماية الخصوصية.
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/system"
-            className="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black rounded-xl text-xs transition-all shadow-lg shrink-0 flex items-center gap-1.5"
-          >
-            <ShieldCheck size={16} /> تسجيل الدخول الآن
-          </Link>
-        </div>
-      )}
+        {/* Folder Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1">
+            <button
+              type="button"
+              onClick={() => handleBoxSwitch(1)}
+              className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors ${
+                boxType === 1
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Inbox size={14} />
+              <span>الوارد</span>
+              {smsCount && (
+                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10px] data-ltr">
+                  {smsCount.localInbox + smsCount.simInbox}
+                </span>
+              )}
+            </button>
 
-      {/* SMS Count Stats */}
-      {count && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="cyber-card p-3.5 flex justify-between items-center">
-            <span className="text-gray-400">غير مقروءة:</span>
-            <span className="font-mono font-black text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded-lg border border-amber-800" dir="ltr">
-              {count.localUnread}
+            <button
+              type="button"
+              onClick={() => handleBoxSwitch(2)}
+              className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors ${
+                boxType === 2
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Send size={14} />
+              <span>المرسل</span>
+              {smsCount && (
+                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10px] data-ltr">
+                  {smsCount.localOutbox + smsCount.simOutbox}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {smsCount && (
+            <span className="text-[11px] text-slate-500">
+              السعة المستخدمة: {smsCount.localInbox + smsCount.localOutbox} / {smsCount.localMax}
             </span>
-          </div>
-          <div className="cyber-card p-3.5 flex justify-between items-center">
-            <span className="text-gray-400">صندوق الوارد:</span>
-            <span className="font-mono font-black text-cyan-400" dir="ltr">{count.localInbox}</span>
-          </div>
-          <div className="cyber-card p-3.5 flex justify-between items-center">
-            <span className="text-gray-400">سعة التخزين:</span>
-            <span className="font-mono text-gray-300 font-bold" dir="ltr">{count.localInbox} / {count.localMax}</span>
-          </div>
-          <div className="cyber-card p-3.5 flex justify-between items-center">
-            <span className="text-gray-400">رسائل الشريحة (SIM):</span>
-            <span className="font-mono text-gray-300 font-bold" dir="ltr">{count.simInbox} / {count.simMax}</span>
-          </div>
+          )}
         </div>
-      )}
 
-      {/* Messages Layout (Inbox List + Message Viewer) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 h-[580px]">
-        {/* Inbox List */}
-        <div
-          className={`cyber-card flex flex-col overflow-hidden shadow-xl ${
-            mobileView === 'detail' ? 'hidden md:flex' : 'flex'
-          }`}
-        >
-          <div className="p-3.5 border-b border-slate-700/60 bg-[#0e1626] flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
-              <Inbox size={15} className="text-cyan-400" />
-              <span>صندوق الوارد ({messages.length})</span>
-            </span>
-            {loading && <RefreshCw size={13} className="animate-spin text-cyan-400" />}
+        {/* Error Banner */}
+        {error && (
+          <div className="bg-rose-950/60 border border-rose-500/40 rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-rose-200">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={16} className="text-rose-400 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSms(boxType, page)}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold shrink-0"
+            >
+              إعادة المحاولة
+            </button>
           </div>
+        )}
 
-          <div className="divide-y divide-slate-800 flex-1 overflow-y-auto">
-            {messages.map(msg => {
-              const isSelected = selectedMsg?.index === msg.index;
-              return (
-                <div
-                  key={msg.index}
-                  onClick={() => {
-                    setSelectedMsg(msg);
-                    setMobileView('detail');
-                  }}
-                  className={`p-3.5 cursor-pointer transition-colors relative ${
-                    isSelected
-                      ? 'bg-cyan-950/70 border-r-4 border-cyan-400'
-                      : 'hover:bg-[#1e293b]/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs text-cyan-300 font-mono" dir="ltr">
-                      {msg.phone || 'مرسل غير معروف'}
-                    </span>
-                    <span className="text-[10px] text-gray-500 font-mono" dir="ltr">
-                      {msg.date.split(' ')[0]}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed" dir="auto">
-                    {msg.content}
+        {/* Responsive Master-Detail Container */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[420px] flex-1">
+          {/* Messages List */}
+          <div className="lg:col-span-5 bg-slate-900/85 border border-slate-800 rounded-2xl flex flex-col overflow-hidden min-h-[420px]">
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between text-xs font-bold text-slate-300">
+              <span>{boxType === 1 ? 'صندوق الوارد' : 'الرسائل المرسلة'}</span>
+              <span className="text-[11px] text-slate-500 data-ltr">
+                صفحة {page}
+                {totalPages > 1 ? ` / ${totalPages}` : ''}
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
+              {loading && messages.length === 0 ? (
+                <div className="p-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+                  <Loader2 size={22} className="animate-spin text-cyan-400" />
+                  <span>جاري تحميل الرسائل...</span>
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="p-10 text-center space-y-2">
+                  <Inbox size={28} className="mx-auto text-slate-600" />
+                  <p className="text-xs font-bold text-slate-400">
+                    لا توجد رسائل في {boxType === 1 ? 'صندوق الوارد' : 'صندوق المرسل'}
                   </p>
                 </div>
-              );
-            })}
+              ) : (
+                messages.map((msg) => {
+                  const isSelected = selectedMsg?.index === msg.index;
+                  const isUnread = boxType === 1 && msg.status === 0;
+                  const isDeleting = deletingId === msg.index;
+                  return (
+                    <div
+                      key={msg.index}
+                      onClick={() => void handleSelectMessage(msg)}
+                      className={`p-3.5 cursor-pointer transition-colors flex items-start justify-between gap-2 ${
+                        isSelected
+                          ? 'bg-cyan-500/15 border-r-2 border-cyan-400'
+                          : 'hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          {isUnread ? (
+                            <Mail size={14} className="text-cyan-400 shrink-0" />
+                          ) : (
+                            <MailOpen size={14} className="text-slate-500 shrink-0" />
+                          )}
+                          <span
+                            className={`text-xs truncate data-ltr ${
+                              isUnread ? 'font-black text-white' : 'font-bold text-slate-200'
+                            }`}
+                          >
+                            {msg.phone || 'غير معروف'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                          {msg.content}
+                        </p>
+                        <span className="text-[10px] text-slate-500 mt-1.5 block data-ltr">
+                          {msg.date}
+                        </span>
+                      </div>
 
-            {messages.length === 0 && !loading && (
-              <div className="p-8 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-3">
-                <Inbox size={36} className="opacity-30 text-cyan-400" />
-                {!isLoggedIn && !isDemo ? (
-                  <>
-                    <span className="font-bold text-amber-300">يجب تسجيل الدخول لقراءة الرسائل</span>
-                    <p className="text-[11px] text-gray-500 leading-relaxed max-w-[200px]">
-                      تتطلب راوترات هواوي تسجيل الدخول المسبق لحماية خصوصية الرسائل النصية.
-                    </p>
-                    <Link
-                      to="/system"
-                      className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-bold rounded-xl text-xs shadow hover:from-amber-400 transition-all flex items-center gap-1.5 mt-1"
-                    >
-                      <Lock size={13} /> تسجيل الدخول
-                    </Link>
-                  </>
-                ) : count && count.localInbox > 0 ? (
-                  <div className="flex flex-col items-center gap-2">
-                    <span className="font-bold text-cyan-300">
-                      يوجد {count.localInbox} رسالة في ذاكرة الراوتر
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteSms(msg);
+                        }}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/50 disabled:opacity-40 transition-colors shrink-0"
+                        title="حذف الرسالة"
+                      >
+                        {isDeleting ? (
+                          <Loader2 size={14} className="animate-spin text-rose-400" />
+                        ) : (
+                          <Trash2 size={14} />
+                        )}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Pagination Footer */}
+            {(page > 1 || hasNextPage) && (
+              <div className="px-4 py-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-bold flex items-center gap-1"
+                >
+                  <ChevronRight size={14} />
+                  <span>السابق</span>
+                </button>
+                <span className="text-[11px] text-slate-400 data-ltr">
+                  {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={!hasNextPage || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-bold flex items-center gap-1"
+                >
+                  <span>التالي</span>
+                  <ChevronLeft size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Selected Message Reader */}
+          <div className="lg:col-span-7 bg-slate-900/85 border border-slate-800 rounded-2xl p-5 flex flex-col min-h-[320px]">
+            {selectedMsg ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-800">
+                  <div>
+                    <span className="text-[11px] text-slate-500 block">
+                      {boxType === 1 ? 'المرسل' : 'المستلم'}
                     </span>
-                    <p className="text-[11px] text-gray-400 max-w-[220px] leading-relaxed">
-                      انقر لتحديث المزامنة وجلب الرسائل مباشرة:
-                    </p>
+                    <h2 className="text-base font-black text-white data-ltr mt-0.5">
+                      {selectedMsg.phone || 'غير معروف'}
+                    </h2>
+                    <span className="text-[11px] text-slate-400 data-ltr mt-1 block">
+                      {selectedMsg.date}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={fetchSms}
-                      className="px-4 py-2 bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/50 text-cyan-200 rounded-xl font-bold flex items-center gap-1.5 transition-all text-xs active:scale-95 shadow cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setComposePhone(selectedMsg.phone);
+                        setShowCompose(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5"
                     >
-                      <RefreshCw size={14} /> إعادة تحميل الرسائل
+                      <Send size={13} />
+                      <span>رد</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText(selectedMsg.content, 'نص الرسالة')}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Copy size={13} />
+                      <span>نسخ</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={deletingId === selectedMsg.index}
+                      onClick={() => void handleDeleteSms(selectedMsg)}
+                      className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {deletingId === selectedMsg.index ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={13} />
+                      )}
+                      <span>حذف</span>
                     </button>
                   </div>
-                ) : (
-                  <span>لا توجد رسائل في صندوق الوارد</span>
-                )}
+                </div>
+
+                <div className="flex-1 py-5 text-sm text-slate-100 leading-7 whitespace-pre-wrap break-words">
+                  {selectedMsg.content}
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 gap-2">
+                <MessageSquare size={32} className="text-slate-700" />
+                <p className="text-xs font-bold">اختر رسالة من القائمة لعرض تفاصيلها</p>
               </div>
             )}
           </div>
         </div>
-
-        {/* Selected Message Viewer */}
-        <div
-          className={`md:col-span-2 cyber-card p-5 sm:p-6 flex flex-col justify-between ${
-            mobileView === 'list' ? 'hidden md:flex' : 'flex'
-          }`}
-        >
-          {selectedMsg ? (
-            <div className="flex flex-col h-full justify-between">
-              <div>
-                {/* Mobile Back Button */}
-                <div className="md:hidden mb-3">
-                  <button
-                    onClick={() => setMobileView('list')}
-                    className="flex items-center gap-1 text-xs text-cyan-300 font-bold bg-[#0b1324] px-3 py-1.5 rounded-lg border border-slate-700"
-                  >
-                    <ChevronRight size={14} /> العودة لقائمة الرسائل
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between border-b border-slate-700/60 pb-4 mb-4">
-                  <div>
-                    <div className="text-base font-black text-cyan-400 font-mono mb-1" dir="ltr">
-                      {selectedMsg.phone}
-                    </div>
-                    <div className="text-xs text-gray-400 font-mono" dir="ltr">
-                      {selectedMsg.date}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setDeleteCandidate(selectedMsg.index)}
-                    className="p-2.5 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/40 text-rose-300 rounded-xl transition-colors shadow-sm"
-                    title="حذف هذه الرسالة"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-
-                <div
-                  className="bg-[#0b1324] rounded-2xl p-5 border border-slate-700/60 text-sm text-gray-100 leading-relaxed whitespace-pre-wrap font-sans max-h-[340px] overflow-y-auto"
-                  dir="auto"
-                >
-                  {selectedMsg.content}
-                </div>
-              </div>
-
-              <div className="mt-4 pt-3.5 border-t border-slate-700/60 flex justify-between items-center text-xs text-gray-500">
-                <span dir="ltr">معرف الرسالة: #{selectedMsg.index}</span>
-                <span className="text-emerald-400 font-medium flex items-center gap-1.5">
-                  <CheckCircle2 size={14} /> تم الاستلام عبر شبكة الاتصال
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-gray-500 space-y-3">
-              <MessageSquare size={42} className="opacity-30 text-cyan-400" />
-              <p className="text-xs">
-                {!isLoggedIn && !isDemo
-                  ? 'سجّل الدخول إلى الراوتر لتتمكن من قراءة الرسائل الواردة'
-                  : 'اختر رسالة من القائمة لعرض كامل تفاصيلها'}
-              </p>
-            </div>
-          )}
-        </div>
       </div>
-
-      {/* Compose SMS Modal */}
-      {showCompose && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
-          <div className="bg-[#162032] rounded-2xl p-6 border border-[#334155] max-w-md w-full shadow-2xl relative">
-            <button
-              onClick={() => setShowCompose(false)}
-              className="absolute top-4 left-4 text-gray-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
-            >
-              <X size={18} />
-            </button>
-
-            <h3 className="text-sm font-bold text-cyan-400 mb-4 flex items-center gap-2">
-              <Send size={16} /> إرسال رسالة SMS جديدة من الشريحة
-            </h3>
-
-            <div className="space-y-4 text-xs mb-5">
-              <div>
-                <label className="text-gray-300 block mb-1.5 font-bold">
-                  رقم الهاتف أو كود الخدمة (مثال: 900 أو 1100 أو رقم جوال)
-                </label>
-                <input
-                  value={toPhone}
-                  onChange={e => setToPhone(e.target.value)}
-                  className="w-full bg-[#0b1324] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-gray-100 outline-none focus:border-cyan-500 font-mono font-bold"
-                  placeholder="900 / 1100 / 959"
-                  dir="ltr"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="text-gray-300 font-bold">نص الرسالة</label>
-                  <span className="text-[11px] text-gray-400 font-mono" dir="ltr">
-                    {textContent.length} حرف ({partsCount} {partsCount === 1 ? 'رسالة' : 'رسائل'})
-                  </span>
-                </div>
-                <textarea
-                  rows={4}
-                  value={textContent}
-                  onChange={e => setTextContent(e.target.value)}
-                  className="w-full bg-[#0b1324] border border-slate-700 rounded-xl p-3.5 text-xs text-gray-100 outline-none focus:border-cyan-500 leading-relaxed resize-none"
-                  placeholder="اكتب نص الرسالة هنا..."
-                  dir="auto"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-700/60">
-              <button
-                type="button"
-                onClick={() => setShowCompose(false)}
-                className="px-4 py-2.5 bg-[#1e293b] rounded-xl text-xs font-bold text-gray-300 hover:bg-[#334155] transition-colors"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={handleSend}
-                disabled={isSending}
-                className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 rounded-xl text-xs font-bold text-white shadow-lg shadow-cyan-900/40 transition-all flex items-center gap-1.5"
-              >
-                {isSending ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" />
-                    <span>جاري الإرسال...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send size={14} />
-                    <span>إرسال الرسالة</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </AuthGate>
   );
 }

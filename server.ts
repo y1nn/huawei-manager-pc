@@ -1,74 +1,73 @@
 import express from 'express';
-import { createProxyMiddleware } from 'http-proxy-middleware';
 import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRouterProxyMiddleware } from './server/proxyMiddleware.ts';
+import { createTcpPingMiddleware } from './server/tcpPingMiddleware.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3001;
+const PORT = Number(process.env.PORT) || 3001;
+const HOST = '0.0.0.0';
+const distDir = path.resolve(__dirname, 'dist');
+const indexHtmlPath = path.join(distDir, 'index.html');
 
-// Default router IP
-let routerHost = process.env.ROUTER_HOST || '192.168.8.1';
+app.use(
+  cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'x-router-host',
+      'x-router-cookie',
+      '__RequestVerificationToken',
+    ],
+    exposedHeaders: [
+      'x-router-set-cookie',
+      'x-router-token',
+      'x-router-token-1',
+      'x-router-token-2',
+    ],
+  }),
+);
 
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', '__RequestVerificationToken', 'Cookie'],
-  exposedHeaders: ['Set-Cookie', '__RequestVerificationToken'],
-}));
-
-// Health check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', routerHost });
+// Health check endpoint (used by Start-HuaweiManager.bat readiness polling)
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', version: '2.0.0' });
 });
 
-// Update router host
-app.post('/config/host', express.json(), (req, res) => {
-  const { host } = req.body;
-  if (host) {
-    routerHost = host;
-    res.json({ status: 'ok', routerHost });
-  } else {
-    res.status(400).json({ error: 'host is required' });
+// Unified Huawei HiLink router proxy (zero-leak, stateless, anti-SSRF)
+app.use('/api', createRouterProxyMiddleware());
+
+// Real TCP SYN-ACK ping probe endpoint
+app.use('/api-ping', createTcpPingMiddleware());
+
+// Serve built production frontend from dist/
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+}
+
+// SPA fallback (Express 5 safe — avoids path-to-regexp '*' breaking change)
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api')) {
+    next();
+    return;
   }
-});
 
-// Proxy all /api/* requests to the router
-app.use('/api', (req, res, next) => {
-  const proxy = createProxyMiddleware({
-    target: `http://${routerHost}`,
-    changeOrigin: true,
-    selfHandleResponse: false,
-    on: {
-      proxyReq: (proxyReq, req) => {
-        // Forward the verification token header
-        const token = req.headers['__requestverificationtoken'];
-        if (token) {
-          proxyReq.setHeader('__RequestVerificationToken', token as string);
-        }
-        // Forward cookies
-        const cookie = req.headers['cookie'];
-        if (cookie) {
-          proxyReq.setHeader('Cookie', cookie);
-        }
-      },
-      proxyRes: (proxyRes, req, res) => {
-        // Forward Set-Cookie headers
-        const setCookie = proxyRes.headers['set-cookie'];
-        if (setCookie) {
-          res.setHeader('Set-Cookie', setCookie);
-        }
-        // Forward verification token
-        const token = proxyRes.headers['__requestverificationtoken'];
-        if (token) {
-          res.setHeader('__RequestVerificationToken', token);
-        }
-      }
-    }
+  if (fs.existsSync(indexHtmlPath)) {
+    res.sendFile(indexHtmlPath);
+    return;
+  }
+
+  res.status(503).json({
+    error: 'DIST_NOT_BUILT',
+    message: 'Production bundle not found. Run `npm run build` first.',
   });
-  proxy(req, res, next);
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Huawei Manager Proxy Server running on http://localhost:${PORT}`);
-  console.log(`📡 Proxying to router at http://${routerHost}`);
-  console.log(`\nChange router IP: POST http://localhost:${PORT}/config/host {"host":"192.168.x.x"}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Huawei Manager Pro v2 server listening on http://127.0.0.1:${PORT} (bound to ${HOST})`);
 });

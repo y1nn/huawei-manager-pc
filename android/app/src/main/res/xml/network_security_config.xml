@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Huawei HiLink routers expose their local management API strictly over HTTP on
+  user-configurable RFC1918 LAN IPv4 addresses (e.g., 192.168.8.1, 192.168.1.1,
+  192.168.100.1, 10.0.0.1). Android's <domain-config> only accepts exact domain
+  names or exact IP literals (no CIDR/wildcard IPv4 ranges), so <base-config>
+  must allow cleartext traffic for arbitrary LAN router IPs while trusting only
+  system CAs for HTTPS connections.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">192.168.8.1</domain>
+        <domain includeSubdomains="false">192.168.1.1</domain>
+        <domain includeSubdomains="false">192.168.100.1</domain>
+    </domain-config>
+</network-security-config>

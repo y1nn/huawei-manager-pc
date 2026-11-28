@@ -1,7 +1,7 @@
 import type { BandItem } from '../api/types';
 
 // ============================================================================
-// 1. قاعدة بيانات الترددات الكاملة (3GPP LTE & 5G NR Bands Database)
+// 1. 3GPP 4G LTE Bands Database (Strictly 64-bit HiLink-Compatible LTE Bands)
 // ============================================================================
 
 export const LTE_BANDS: BandItem[] = [
@@ -30,7 +30,6 @@ export const LTE_BANDS: BandItem[] = [
   { id: 'B30', name: 'B30-2300', frequency: '2300 MHz WCS (DL 2350-2360)', hexValue: '20000000', type: 'FDD' },
   { id: 'B31', name: 'B31-450', frequency: '450 MHz (DL 462.5-467.5)', hexValue: '40000000', type: 'FDD' },
   { id: 'B32', name: 'B32-1500', frequency: '1500 MHz L-Band SDL (DL 1452-1496)', hexValue: '80000000', type: 'FDD' },
-  { id: 'B66', name: 'B66-1700/2100', frequency: 'Extended AWS (DL 2110-2200 / UL 1710-1780)', hexValue: '20000000000000000', type: 'FDD' },
 
   // --- 4G TDD Bands (Time Division Duplex) ---
   { id: 'B34', name: 'B34-2000', frequency: '2000 MHz (2010-2025 MHz)', hexValue: '200000000', type: 'TDD' },
@@ -42,124 +41,168 @@ export const LTE_BANDS: BandItem[] = [
   { id: 'B42', name: 'B42-3500', frequency: '3500 MHz CBRS (3400-3600 MHz)', hexValue: '20000000000', type: 'TDD' },
   { id: 'B43', name: 'B43-3700', frequency: '3700 MHz (3600-3800 MHz)', hexValue: '40000000000', type: 'TDD' },
   { id: 'B44', name: 'B44-700', frequency: '700 MHz China (703-803 MHz)', hexValue: '80000000000', type: 'TDD' },
-  { id: 'B46', name: 'B46-5200', frequency: '5200 MHz LAA License Assisted (5150-5925 MHz)', hexValue: '200000000000', type: 'TDD' },
+  { id: 'B46', name: 'B46-5200', frequency: '5200 MHz LAA (5150-5925 MHz)', hexValue: '200000000000', type: 'TDD' },
   { id: 'B47', name: 'B47-5900', frequency: '5900 MHz V2X (5855-5925 MHz)', hexValue: '400000000000', type: 'TDD' },
   { id: 'B48', name: 'B48-3500', frequency: '3500 MHz CBRS USA (3550-3700 MHz)', hexValue: '800000000000', type: 'TDD' },
   { id: 'B50', name: 'B50-1500', frequency: '1500 MHz (1432-1517 MHz)', hexValue: '2000000000000', type: 'TDD' },
   { id: 'B51', name: 'B51-1500', frequency: '1500 MHz (1427-1432 MHz)', hexValue: '4000000000000', type: 'TDD' },
   { id: 'B52', name: 'B52-3300', frequency: '3300 MHz (3300-3400 MHz)', hexValue: '8000000000000', type: 'TDD' },
   { id: 'B53', name: 'B53-2500', frequency: '2500 MHz Globalstar (2483.5-2495 MHz)', hexValue: '10000000000000', type: 'TDD' },
-
-  // --- 5G NR Bands (New Radio - 3GPP TS 38.104) ---
-  { id: 'N1', name: 'N1-2100', frequency: '2100 MHz FDD (DL 2110-2170 / UL 1920-1980)', hexValue: '1', type: '5G-NR' },
-  { id: 'N3', name: 'N3-1800', frequency: '1800 MHz FDD (DL 1805-1880 / UL 1710-1785)', hexValue: '4', type: '5G-NR' },
-  { id: 'N5', name: 'N5-850', frequency: '850 MHz FDD (DL 869-894 / UL 824-849)', hexValue: '10', type: '5G-NR' },
-  { id: 'N7', name: 'N7-2600', frequency: '2600 MHz FDD (DL 2620-2690 / UL 2500-2570)', hexValue: '40', type: '5G-NR' },
-  { id: 'N8', name: 'N8-900', frequency: '900 MHz FDD (DL 925-960 / UL 880-915)', hexValue: '80', type: '5G-NR' },
-  { id: 'N20', name: 'N20-800', frequency: '800 MHz FDD (DL 791-821 / UL 832-862)', hexValue: '80000', type: '5G-NR' },
-  { id: 'N28', name: 'N28-700', frequency: '700 MHz APT FDD (DL 758-803 / UL 703-748)', hexValue: '8000000', type: '5G-NR' },
-  { id: 'N38', name: 'N38-2600', frequency: '2600 MHz TDD (2570-2620 MHz)', hexValue: '2000000000', type: '5G-NR' },
-  { id: 'N40', name: 'N40-2300', frequency: '2300 MHz TDD (2300-2400 MHz)', hexValue: '8000000000', type: '5G-NR' },
-  { id: 'N41', name: 'N41-2500', frequency: '2500 MHz TDD BRS/EBS (2496-2690 MHz)', hexValue: '10000000000', type: '5G-NR' },
-  { id: 'N77', name: 'N77-3700', frequency: '3700 MHz C-Band TDD (3300-4200 MHz)', hexValue: '20000000000', type: '5G-NR' },
-  { id: 'N78', name: 'N78-3500', frequency: '3500 MHz Sub-6 TDD (3300-3800 MHz)', hexValue: '40000000000', type: '5G-NR' },
-  { id: 'N79', name: 'N79-4700', frequency: '4700 MHz TDD (4400-5000 MHz)', hexValue: '80000000000', type: '5G-NR' },
 ];
 
-// أكواد التردد التلقائي الرسمية في فيرموير راوترات هواوي (Huawei Auto Network / Band Bitmasks)
+const LTE_BAND_ENTRIES: Array<{ band: BandItem; mask: bigint }> = LTE_BANDS.map((band) => ({
+  band,
+  mask: BigInt('0x' + band.hexValue),
+}));
+
+/** Canonical Huawei "All / Auto" wildcard masks (strictly avoids arbitrary user CA combos) */
 export const AUTO_HEX_LIST = [
-  '20800800C5', '7FFFFFFFFFFFFFFF', '1A000000001', '1A000000085',
-  '2000000085', '7E2880800D5', '7A0880800D5', '20000800C5',
-  '20880800C5', '3E2880800D5', '1A08A0C00DD', '7E2880800D0',
-  '1A08A0C00DF', 'A0880800C1', 'A0880800C5', '1A008080085',
-  '7A0000800C5', '1A000080085', '1E20A000095', '7E2880E00D5',
-  '2000000680380', '3FFFFFFF', '7FFFFFFF'
-];
+  '7FFFFFFFFFFFFFFF',
+  '7FFFFFFFFFFFFFF',
+  'FFFFFFFFFFFFFFFF',
+  '1E20000095',
+  '800D5',
+  '7FFFFFFF',
+  '3FFFFFFF',
+] as const;
 
-// فك تشفير كود Hex إلى قائمة أسماء الترددات الحقيقية
-export function parseBandFromHex(bandHex: string): string[] {
+const AUTO_HEX_SET = new Set<string>(AUTO_HEX_LIST);
+
+function normalizeHex(raw?: string | null): string {
+  if (!raw) return '';
+  const cleaned = raw.trim().replace(/^0x/i, '').toUpperCase();
+  if (!cleaned || !/^[0-9A-F]+$/.test(cleaned)) return '';
+  const stripped = cleaned.replace(/^0+/, '');
+  return stripped || '0';
+}
+
+function parseHexBigInt(raw?: string | null): bigint | null {
+  const norm = normalizeHex(raw);
+  if (!norm) return null;
+  try {
+    return BigInt('0x' + norm);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Determines whether a HiLink `<LTEBand>` hex mask represents "Auto / All Bands".
+ * Prefers comparing against the router's actual `supported4gHex` from `/api/net/net-mode-list`.
+ */
+export function isAutoLteBandHex(hexStr: string, supported4gHex?: string): boolean {
+  const cleanHex = normalizeHex(hexStr);
+  if (!cleanHex || cleanHex === '0') return false;
+
+  if (supported4gHex) {
+    const cleanSupported = normalizeHex(supported4gHex);
+    if (cleanSupported && cleanSupported !== '0' && cleanHex === cleanSupported) {
+      return true;
+    }
+  }
+
+  return AUTO_HEX_SET.has(cleanHex);
+}
+
+/**
+ * Decodes a HiLink `<LTEBand>` bitmask into known BandItem display names (e.g. `['B3-1800', 'B28-700']`).
+ */
+export function parseBandFromHex(bandHex: string, supported4gHex?: string): string[] {
   if (!bandHex) return [];
-  const cleanHex = bandHex.replace(/^0x/i, '').toUpperCase();
-  if (AUTO_HEX_LIST.includes(cleanHex) || cleanHex.startsWith('7FFFFFFF')) {
+  if (isAutoLteBandHex(bandHex, supported4gHex)) {
     return ['Auto (تلقائي شامل)'];
   }
+  const val = parseHexBigInt(bandHex);
+  if (val === null || val === 0n) return [];
+
   const activeBands: string[] = [];
-  try {
-    const bandValue = BigInt('0x' + cleanHex);
-    for (const band of LTE_BANDS) {
-      if (band.type === '5G-NR') continue; // Don't duplicate 4G bits
-      const bv = BigInt('0x' + band.hexValue.replace(/^0x/i, ''));
-      if ((bandValue & bv) === bv) {
-        activeBands.push(band.name);
-      }
+  for (const entry of LTE_BAND_ENTRIES) {
+    if ((val & entry.mask) === entry.mask) {
+      activeBands.push(entry.band.name);
     }
-  } catch { /* ignore */ }
+  }
   return activeBands;
 }
 
-// فك تشفير وتسمية التردد المدمج بشكل نصي واضح مثل: B1 + B3 + B28
-export function decodeLteBand(hexStr: string): string {
+/**
+ * Decodes a HiLink `<LTEBand>` bitmask into a concise label such as `B3 + B28`
+ * or `'تلقائي (جميع الترددات)'`. Matches ONLY known 3GPP bands in `LTE_BANDS`.
+ */
+export function decodeLteBand(hexStr: string, supported4gHex?: string): string {
   if (!hexStr) return '';
-  const cleanHex = hexStr.replace(/^0x/i, '').toUpperCase();
-  if (AUTO_HEX_LIST.includes(cleanHex) || cleanHex.startsWith('7FFFFFFF')) {
+  if (isAutoLteBandHex(hexStr, supported4gHex)) {
     return 'تلقائي (جميع الترددات)';
   }
-  try {
-    const val = BigInt('0x' + cleanHex);
-    const matchedBands: string[] = [];
-    for (let x = 0; x < 90; x++) {
-      const bitMask = BigInt(1) << BigInt(x);
-      if ((val & bitMask) !== BigInt(0)) {
-        matchedBands.push(`B${x + 1}`);
-      }
+  const cleanHex = normalizeHex(hexStr);
+  const val = parseHexBigInt(cleanHex);
+  if (val === null || val === 0n) return cleanHex || hexStr;
+
+  const matchedIds: string[] = [];
+  for (const entry of LTE_BAND_ENTRIES) {
+    if ((val & entry.mask) === entry.mask) {
+      matchedIds.push(entry.band.id);
     }
-    return matchedBands.length > 0 ? matchedBands.join(' + ') : cleanHex;
-  } catch {
-    return hexStr;
   }
+  return matchedIds.length > 0 ? matchedIds.join(' + ') : cleanHex;
 }
 
-// استخراج الترددات الفردية كـ Hex من كود LTEBand المجمع
-export function extractBandsFromHex(hexStr: string): string[] {
+/**
+ * Extracts individual single-band hex strings from a combined `<LTEBand>` bitmask.
+ * Returns `[]` when the mask represents Auto/All.
+ */
+export function extractBandsFromHex(hexStr: string, supported4gHex?: string): string[] {
   if (!hexStr) return [];
-  const cleanHex = hexStr.replace(/^0x/i, '').toUpperCase();
-  if (AUTO_HEX_LIST.includes(cleanHex) || cleanHex.startsWith('7FFFFFFF')) {
+  if (isAutoLteBandHex(hexStr, supported4gHex)) {
     return [];
   }
+  const val = parseHexBigInt(hexStr);
+  if (val === null || val === 0n) return [];
+
   const result: string[] = [];
-  try {
-    const val = BigInt('0x' + cleanHex);
-    for (let x = 0; x < 90; x++) {
-      const bitMask = BigInt(1) << BigInt(x);
-      if ((val & bitMask) !== BigInt(0)) {
-        result.push(bitMask.toString(16).toUpperCase());
-      }
+  for (const entry of LTE_BAND_ENTRIES) {
+    if ((val & entry.mask) === entry.mask) {
+      result.push(entry.band.hexValue.toUpperCase());
     }
-  } catch { /* ignore */ }
+  }
   return result;
 }
 
-export function getBandName(hexCode: string): string {
+/**
+ * Combines selected LTE band hex masks via BigInt bitwise OR.
+ */
+export function combineBandHexes(hexValues: string[], fallbackAutoHex = '7FFFFFFFFFFFFFFF'): string {
+  let mask = 0n;
+  for (const hex of hexValues) {
+    const parsed = parseHexBigInt(hex);
+    if (parsed !== null) {
+      mask |= parsed;
+    }
+  }
+  return mask > 0n ? mask.toString(16).toUpperCase() : normalizeHex(fallbackAutoHex) || '7FFFFFFFFFFFFFFF';
+}
+
+export function getBandName(hexCode: string, supported4gHex?: string): string {
   if (!hexCode) return '';
-  const decoded = decodeLteBand(hexCode);
-  if (decoded && decoded !== hexCode) return decoded;
-  const band = LTE_BANDS.find(b => b.hexValue.toUpperCase() === hexCode.replace(/^0x/i, '').toUpperCase());
+  const decoded = decodeLteBand(hexCode, supported4gHex);
+  const norm = normalizeHex(hexCode);
+  if (decoded && decoded !== norm) return decoded;
+  const band = LTE_BANDS.find((b) => normalizeHex(b.hexValue) === norm);
   return band?.name || hexCode;
 }
 
 // ============================================================================
-// 2. قاعدة بيانات ومطابقة ARFCN / EARFCN / NR-ARFCN (3GPP Accurate Engine)
+// 2. 3GPP EARFCN & NR-ARFCN Decoder (TS 36.101 & TS 38.104)
 // ============================================================================
 
 export interface ArfcnDetails {
-  band: string;             // '1', '3', 'N78'
-  bandNumber: number;       // 1, 3, 78
+  band: string;              // '1', '3', '28', 'N78'
+  bandNumber: number;        // 1, 3, 28, 78
   generation: '4G' | '5G';
   duplex: 'FDD' | 'TDD' | 'SDL';
-  dlFreqMhz: number;        // Downlink Carrier Center Frequency in MHz
-  ulFreqMhz?: number;       // Uplink Carrier Center Frequency in MHz
-  description: string;      // English / Telecom band name
-  arabicDescription: string;// Arabic description
+  dlFreqMhz: number;
+  ulFreqMhz?: number;
+  description: string;
+  arabicDescription: string;
 }
 
 interface LteEarfcnRange {
@@ -193,21 +236,30 @@ const LTE_EARFCN_TABLE: LteEarfcnRange[] = [
   { band: 19, duplex: 'FDD', dlStart: 6000, dlEnd: 6149, fDlOffset: 875, ulStart: 24000, ulEnd: 24149, fUlOffset: 830, name: 'B19 (850 MHz Japan)', arName: 'تردد 850 ميجاهرتز' },
   { band: 20, duplex: 'FDD', dlStart: 6150, dlEnd: 6449, fDlOffset: 791, ulStart: 24150, ulEnd: 24449, fUlOffset: 832, name: 'B20 (800 MHz Digital Dividend)', arName: 'تردد 800 ميجاهرتز الأوروبي' },
   { band: 21, duplex: 'FDD', dlStart: 6450, dlEnd: 6599, fDlOffset: 1495.9, ulStart: 24450, ulEnd: 24599, fUlOffset: 1447.9, name: 'B21 (1500 MHz Upper)', arName: 'تردد 1500 ميجاهرتز' },
+  { band: 24, duplex: 'FDD', dlStart: 7700, dlEnd: 8039, fDlOffset: 1525, ulStart: 25700, ulEnd: 26039, fUlOffset: 1626.5, name: 'B24 (1600 MHz L-Band)', arName: 'تردد 1600 ميجاهرتز' },
   { band: 25, duplex: 'FDD', dlStart: 8040, dlEnd: 8689, fDlOffset: 1930, ulStart: 26040, ulEnd: 26689, fUlOffset: 1850, name: 'B25 (1900 MHz Extended)', arName: 'تردد 1900 ميجاهرتز الممتد' },
   { band: 26, duplex: 'FDD', dlStart: 8690, dlEnd: 9039, fDlOffset: 859, ulStart: 26690, ulEnd: 27039, fUlOffset: 814, name: 'B26 (850 MHz Extended)', arName: 'تردد 850 ميجاهرتز الممتد' },
   { band: 28, duplex: 'FDD', dlStart: 9210, dlEnd: 9659, fDlOffset: 758, ulStart: 27210, ulEnd: 27659, fUlOffset: 703, name: 'B28 (700 MHz APT)', arName: 'تردد 700 ميجاهرتز عالي التغطية والمدى' },
   { band: 29, duplex: 'SDL', dlStart: 9660, dlEnd: 9769, fDlOffset: 717, name: 'B29 (700 MHz Lower SDL)', arName: 'تردد 700 ميجاهرتز تنزيل فقط' },
   { band: 30, duplex: 'FDD', dlStart: 9770, dlEnd: 9869, fDlOffset: 2350, ulStart: 27670, ulEnd: 27769, fUlOffset: 2305, name: 'B30 (2300 MHz WCS)', arName: 'تردد 2300 ميجاهرتز WCS' },
+  { band: 31, duplex: 'FDD', dlStart: 9870, dlEnd: 9919, fDlOffset: 462.5, ulStart: 27760, ulEnd: 27809, fUlOffset: 452.5, name: 'B31 (450 MHz)', arName: 'تردد 450 ميجاهرتز' },
   { band: 32, duplex: 'SDL', dlStart: 9920, dlEnd: 10359, fDlOffset: 1452, name: 'B32 (1500 MHz L-Band SDL)', arName: 'تردد 1500 ميجاهرتز تنزيل مدمج' },
   { band: 34, duplex: 'TDD', dlStart: 36200, dlEnd: 36349, fDlOffset: 2010, name: 'B34 (2000 MHz TDD)', arName: 'تردد 2000 ميجاهرتز TDD' },
+  { band: 37, duplex: 'TDD', dlStart: 37550, dlEnd: 37749, fDlOffset: 1910, name: 'B37 (1900 MHz TDD)', arName: 'تردد 1900 ميجاهرتز TDD' },
   { band: 38, duplex: 'TDD', dlStart: 37750, dlEnd: 38249, fDlOffset: 2570, name: 'B38 (2600 MHz TDD)', arName: 'تردد 2600 ميجاهرتز TDD' },
   { band: 39, duplex: 'TDD', dlStart: 38250, dlEnd: 38649, fDlOffset: 1880, name: 'B39 (1900 MHz TDD)', arName: 'تردد 1900 ميجاهرتز TDD' },
   { band: 40, duplex: 'TDD', dlStart: 38650, dlEnd: 39649, fDlOffset: 2300, name: 'B40 (2300 MHz TDD)', arName: 'تردد 2300 ميجاهرتز TDD واسع النطاق' },
   { band: 41, duplex: 'TDD', dlStart: 39650, dlEnd: 41589, fDlOffset: 2496, name: 'B41 (2500 MHz TDD BRS/EBS)', arName: 'تردد 2500 ميجاهرتز TDD فائق السرعة' },
   { band: 42, duplex: 'TDD', dlStart: 41590, dlEnd: 43589, fDlOffset: 3400, name: 'B42 (3500 MHz TDD CBRS)', arName: 'تردد 3500 ميجاهرتز TDD' },
   { band: 43, duplex: 'TDD', dlStart: 43590, dlEnd: 45589, fDlOffset: 3600, name: 'B43 (3700 MHz TDD)', arName: 'تردد 3700 ميجاهرتز TDD' },
+  { band: 44, duplex: 'TDD', dlStart: 45590, dlEnd: 46589, fDlOffset: 703, name: 'B44 (700 MHz TDD)', arName: 'تردد 700 ميجاهرتز TDD' },
   { band: 46, duplex: 'TDD', dlStart: 46790, dlEnd: 54539, fDlOffset: 5150, name: 'B46 (5200 MHz LAA)', arName: 'تردد 5200 ميجاهرتز LAA' },
+  { band: 47, duplex: 'TDD', dlStart: 54540, dlEnd: 55239, fDlOffset: 5855, name: 'B47 (5900 MHz V2X)', arName: 'تردد 5900 ميجاهرتز V2X' },
   { band: 48, duplex: 'TDD', dlStart: 55240, dlEnd: 56739, fDlOffset: 3550, name: 'B48 (3500 MHz CBRS USA)', arName: 'تردد 3500 ميجاهرتز CBRS' },
+  { band: 50, duplex: 'TDD', dlStart: 58240, dlEnd: 59089, fDlOffset: 1432, name: 'B50 (1500 MHz TDD)', arName: 'تردد 1500 ميجاهرتز TDD' },
+  { band: 51, duplex: 'TDD', dlStart: 59090, dlEnd: 59139, fDlOffset: 1427, name: 'B51 (1500 MHz TDD)', arName: 'تردد 1500 ميجاهرتز TDD' },
+  { band: 52, duplex: 'TDD', dlStart: 59140, dlEnd: 60139, fDlOffset: 3300, name: 'B52 (3300 MHz TDD)', arName: 'تردد 3300 ميجاهرتز TDD' },
+  { band: 53, duplex: 'TDD', dlStart: 60140, dlEnd: 60254, fDlOffset: 2483.5, name: 'B53 (2500 MHz TDD)', arName: 'تردد 2500 ميجاهرتز TDD' },
   { band: 66, duplex: 'FDD', dlStart: 66436, dlEnd: 67335, fDlOffset: 2110, ulStart: 131972, ulEnd: 132671, fUlOffset: 1710, name: 'B66 (Extended AWS)', arName: 'تردد Extended AWS' },
 ];
 
@@ -216,46 +268,50 @@ interface NrArfcnRange {
   duplex: 'FDD' | 'TDD';
   start: number;
   end: number;
-  minFreq: number;
-  maxFreq: number;
   name: string;
   arName: string;
 }
 
 // 3GPP TS 38.104 Table 5.4.2.1-1 (NR-ARFCN Global frequency raster)
 const NR_ARFCN_TABLE: NrArfcnRange[] = [
-  { band: 1, duplex: 'FDD', start: 422000, end: 434000, minFreq: 2110, maxFreq: 2170, name: 'N1 (2100 MHz NR)', arName: '5G الجيل الخامس - تردد 2100' },
-  { band: 2, duplex: 'FDD', start: 386000, end: 398000, minFreq: 1930, maxFreq: 1990, name: 'N2 (1900 MHz NR)', arName: '5G الجيل الخامس - تردد 1900' },
-  { band: 3, duplex: 'FDD', start: 361000, end: 376000, minFreq: 1805, maxFreq: 1880, name: 'N3 (1800 MHz NR)', arName: '5G الجيل الخامس - تردد 1800' },
-  { band: 5, duplex: 'FDD', start: 173800, end: 178800, minFreq: 869, maxFreq: 894, name: 'N5 (850 MHz NR)', arName: '5G الجيل الخامس - تردد 850' },
-  { band: 7, duplex: 'FDD', start: 524000, end: 538000, minFreq: 2620, maxFreq: 2690, name: 'N7 (2600 MHz NR)', arName: '5G الجيل الخامس - تردد 2600' },
-  { band: 8, duplex: 'FDD', start: 185000, end: 192000, minFreq: 925, maxFreq: 960, name: 'N8 (900 MHz NR)', arName: '5G الجيل الخامس - تردد 900' },
-  { band: 12, duplex: 'FDD', start: 145800, end: 149200, minFreq: 729, maxFreq: 746, name: 'N12 (700 MHz NR)', arName: '5G الجيل الخامس - تردد 700' },
-  { band: 20, duplex: 'FDD', start: 158200, end: 164200, minFreq: 791, maxFreq: 821, name: 'N20 (800 MHz NR)', arName: '5G الجيل الخامس - تردد 800' },
-  { band: 28, duplex: 'FDD', start: 151600, end: 160600, minFreq: 758, maxFreq: 803, name: 'N28 (700 MHz APT NR)', arName: '5G الجيل الخامس - تردد 700 المنخفض' },
-  { band: 38, duplex: 'TDD', start: 514000, end: 524000, minFreq: 2570, maxFreq: 2620, name: 'N38 (2600 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2600 TDD' },
-  { band: 40, duplex: 'TDD', start: 460000, end: 480000, minFreq: 2300, maxFreq: 2400, name: 'N40 (2300 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2300 TDD' },
-  { band: 41, duplex: 'TDD', start: 499200, end: 537999, minFreq: 2496, maxFreq: 2690, name: 'N41 (2500 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2500 TDD فائق السرعة' },
-  { band: 66, duplex: 'FDD', start: 422000, end: 440000, minFreq: 2110, maxFreq: 2200, name: 'N66 (AWS NR)', arName: '5G الجيل الخامس - تردد AWS' },
-  { band: 71, duplex: 'FDD', start: 123400, end: 130400, minFreq: 617, maxFreq: 652, name: 'N71 (600 MHz NR)', arName: '5G الجيل الخامس - تردد 600' },
-  { band: 78, duplex: 'TDD', start: 620000, end: 653333, minFreq: 3300, maxFreq: 3800, name: 'N78 (3500 MHz Sub-6 NR)', arName: '5G الجيل الخامس - تردد 3500 Sub-6 الرئيسي' },
-  { band: 77, duplex: 'TDD', start: 620000, end: 680000, minFreq: 3300, maxFreq: 4200, name: 'N77 (3700 MHz C-Band NR)', arName: '5G الجيل الخامس - تردد 3700 C-Band' },
-  { band: 79, duplex: 'TDD', start: 693334, end: 733333, minFreq: 4400, maxFreq: 5000, name: 'N79 (4700 MHz NR)', arName: '5G الجيل الخامس - تردد 4700' },
+  { band: 78, duplex: 'TDD', start: 620000, end: 653333, name: 'N78 (3500 MHz Sub-6 NR)', arName: '5G الجيل الخامس - تردد 3500 Sub-6 الرئيسي' },
+  { band: 77, duplex: 'TDD', start: 620000, end: 680000, name: 'N77 (3700 MHz C-Band NR)', arName: '5G الجيل الخامس - تردد 3700 C-Band' },
+  { band: 79, duplex: 'TDD', start: 693334, end: 733333, name: 'N79 (4700 MHz NR)', arName: '5G الجيل الخامس - تردد 4700' },
+  { band: 1, duplex: 'FDD', start: 422000, end: 434000, name: 'N1 (2100 MHz NR)', arName: '5G الجيل الخامس - تردد 2100' },
+  { band: 2, duplex: 'FDD', start: 386000, end: 398000, name: 'N2 (1900 MHz NR)', arName: '5G الجيل الخامس - تردد 1900' },
+  { band: 3, duplex: 'FDD', start: 361000, end: 376000, name: 'N3 (1800 MHz NR)', arName: '5G الجيل الخامس - تردد 1800' },
+  { band: 5, duplex: 'FDD', start: 173800, end: 178800, name: 'N5 (850 MHz NR)', arName: '5G الجيل الخامس - تردد 850' },
+  { band: 7, duplex: 'FDD', start: 524000, end: 538000, name: 'N7 (2600 MHz NR)', arName: '5G الجيل الخامس - تردد 2600' },
+  { band: 8, duplex: 'FDD', start: 185000, end: 192000, name: 'N8 (900 MHz NR)', arName: '5G الجيل الخامس - تردد 900' },
+  { band: 12, duplex: 'FDD', start: 145800, end: 149200, name: 'N12 (700 MHz NR)', arName: '5G الجيل الخامس - تردد 700' },
+  { band: 28, duplex: 'FDD', start: 151600, end: 160600, name: 'N28 (700 MHz APT NR)', arName: '5G الجيل الخامس - تردد 700 المنخفض' },
+  { band: 20, duplex: 'FDD', start: 158200, end: 164200, name: 'N20 (800 MHz NR)', arName: '5G الجيل الخامس - تردد 800' },
+  { band: 38, duplex: 'TDD', start: 514000, end: 524000, name: 'N38 (2600 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2600 TDD' },
+  { band: 40, duplex: 'TDD', start: 460000, end: 480000, name: 'N40 (2300 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2300 TDD' },
+  { band: 41, duplex: 'TDD', start: 499200, end: 537999, name: 'N41 (2500 MHz TDD NR)', arName: '5G الجيل الخامس - تردد 2500 TDD' },
+  { band: 66, duplex: 'FDD', start: 422000, end: 440000, name: 'N66 (AWS NR)', arName: '5G الجيل الخامس - تردد AWS' },
+  { band: 71, duplex: 'FDD', start: 123400, end: 130400, name: 'N71 (600 MHz NR)', arName: '5G الجيل الخامس - تردد 600' },
 ];
 
 /**
- * تحليل شامل لرقم القناة ARFCN / EARFCN / NR-ARFCN وفق معايير 3GPP الرسمية
+ * Decodes LTE EARFCN (>= 0, including EARFCN 0 = B1 2110.0 MHz) and 5G NR-ARFCN per 3GPP.
  */
-export function getArfcnDetails(arfcnNum: number): ArfcnDetails | null {
-  if (isNaN(arfcnNum) || arfcnNum <= 0) return null;
+export function decodeEarfcn(arfcnInput: number | string): ArfcnDetails | null {
+  const arfcnNum =
+    typeof arfcnInput === 'number'
+      ? arfcnInput
+      : parseInt(String(arfcnInput ?? '').trim(), 10);
 
-  // 1. فحص قنوات 4G LTE EARFCN (رقم القناة عادة أقل من 100,000 باستثناء UL B66)
+  if (!Number.isFinite(arfcnNum) || arfcnNum < 0) {
+    return null;
+  }
+
+  // 1. 4G LTE EARFCN (0..99999 plus B66 UL 131972..132671)
   if (arfcnNum < 100000 || (arfcnNum >= 131972 && arfcnNum <= 132671)) {
     for (const r of LTE_EARFCN_TABLE) {
-      // فحص Downlink EARFCN
       if (arfcnNum >= r.dlStart && arfcnNum <= r.dlEnd) {
         const dlFreqMhz = Math.round((r.fDlOffset + 0.1 * (arfcnNum - r.dlStart)) * 10) / 10;
-        let ulFreqMhz: number | undefined = undefined;
+        let ulFreqMhz: number | undefined;
         if (r.ulStart !== undefined && r.fUlOffset !== undefined) {
           const ulChannel = r.ulStart + (arfcnNum - r.dlStart);
           ulFreqMhz = Math.round((r.fUlOffset + 0.1 * (ulChannel - r.ulStart)) * 10) / 10;
@@ -271,9 +327,14 @@ export function getArfcnDetails(arfcnNum: number): ArfcnDetails | null {
           arabicDescription: r.arName,
         };
       }
-      // فحص Uplink EARFCN
-      if (r.ulStart !== undefined && r.ulEnd !== undefined && arfcnNum >= r.ulStart && arfcnNum <= r.ulEnd) {
-        const ulFreqMhz = Math.round((r.fUlOffset! + 0.1 * (arfcnNum - r.ulStart)) * 10) / 10;
+      if (
+        r.ulStart !== undefined &&
+        r.ulEnd !== undefined &&
+        r.fUlOffset !== undefined &&
+        arfcnNum >= r.ulStart &&
+        arfcnNum <= r.ulEnd
+      ) {
+        const ulFreqMhz = Math.round((r.fUlOffset + 0.1 * (arfcnNum - r.ulStart)) * 10) / 10;
         const dlChannel = r.dlStart + (arfcnNum - r.ulStart);
         const dlFreqMhz = Math.round((r.fDlOffset + 0.1 * (dlChannel - r.dlStart)) * 10) / 10;
         return {
@@ -290,24 +351,22 @@ export function getArfcnDetails(arfcnNum: number): ArfcnDetails | null {
     }
   }
 
-  // 2. فحص قنوات 5G NR (NR-ARFCN >= 100,000)
+  // 2. 5G NR-ARFCN (>= 100000)
   for (const nr of NR_ARFCN_TABLE) {
     if (arfcnNum >= nr.start && arfcnNum <= nr.end) {
-      let freqMhz = 0;
-      if (arfcnNum < 600000) {
-        // Delta F = 5 kHz
-        freqMhz = Math.round((arfcnNum * 0.005) * 10) / 10;
-      } else {
-        // Delta F = 15 kHz, F_Ref-Offs = 3000 MHz, N_Ref-Offs = 600000
-        freqMhz = Math.round((3000 + (arfcnNum - 600000) * 0.015) * 10) / 10;
-      }
+      const freqMhz =
+        arfcnNum < 600000
+          ? Math.round(arfcnNum * 0.005 * 10) / 10
+          : Math.round((3000 + (arfcnNum - 600000) * 0.015) * 10) / 10;
+
       return {
         band: `N${nr.band}`,
         bandNumber: nr.band,
         generation: '5G',
         duplex: nr.duplex,
         dlFreqMhz: freqMhz,
-        ulFreqMhz: nr.duplex === 'FDD' ? freqMhz : undefined,
+        // Never set FDD ulFreqMhz equal to dlFreqMhz
+        ulFreqMhz: undefined,
         description: nr.name,
         arabicDescription: nr.arName,
       };
@@ -317,31 +376,32 @@ export function getArfcnDetails(arfcnNum: number): ArfcnDetails | null {
   return null;
 }
 
-/**
- * تحويل رقم القناة ARFCN / EARFCN / NR-ARFCN إلى اسم أو رقم التردد
- * متوافق بنسبة 100% مع كافة راوترات هواوي 4G و 5G ومعيار 3GPP
- */
+/** Alias kept for compatibility with Wave 1 callers */
+export function getArfcnDetails(arfcnNum: number): ArfcnDetails | null {
+  return decodeEarfcn(arfcnNum);
+}
+
 export function arfcnToBand(arfcnNum: number): string {
-  const details = getArfcnDetails(arfcnNum);
-  if (details) {
-    return details.band; // '1', '3', '28', '40', '41', 'N78', إلخ
-  }
-  return '';
+  const details = decodeEarfcn(arfcnNum);
+  return details ? details.band : '';
 }
 
 // ============================================================================
-// 3. جداول التضمين الرقمي (MCS, QAM, TBS, Spectral Efficiency) - 3GPP TS 36.213
+// 3. 3GPP TS 36.213 MCS / QAM / TBS Tables (64QAM Cat 6 & 256QAM)
 // ============================================================================
+
+export type McsDirection = 'dl' | 'ul';
+export type MaxDlModulation = '64QAM' | '256QAM';
 
 export interface McsAnalysis {
   mcs: number;
   qam: 'QPSK' | '16QAM' | '64QAM' | '256QAM' | '-';
-  bitsPerSymbol: number;       // Modulation Order Qm: 2, 4, 6, 8
-  tbsIndex: number;            // Transport Block Size Index
-  codeRate: number;            // Normalized Code Rate (0.0 to 1.0)
-  spectralEfficiency: number;  // Spectral Efficiency in bits/s/Hz
-  maxThroughput20Mhz2x2: number; // Max PHY Throughput in 20 MHz (2x2 MIMO) Mbps
-  maxThroughput20Mhz4x4: number; // Max PHY Throughput in 20 MHz (4x4 MIMO) Mbps
+  bitsPerSymbol: number;
+  tbsIndex: number; // -1 when invalid or reserved (Retransmission)
+  codeRate: number;
+  spectralEfficiency: number;
+  maxThroughput20Mhz2x2: number;
+  maxThroughput20Mhz4x4: number;
   color: string;
   bg: string;
   badgeClass: string;
@@ -349,15 +409,91 @@ export interface McsAnalysis {
   description: string;
 }
 
-// جدول 3GPP TS 36.213 Table 7.1.7.1-2 (256QAM Downlink MCS)
-const MCS_256QAM_TABLE: Array<{
+interface McsRow {
   qam: 'QPSK' | '16QAM' | '64QAM' | '256QAM';
   qm: number;
-  itbs: number;
+  itbs: number; // -1 for reserved retransmission TBS
   eff: number;
   rate: number;
   retrans?: boolean;
-}> = [
+}
+
+// 3GPP TS 36.213 Table 7.1.7.1-1 (64QAM Downlink — Huawei B525s-65a Cat 6)
+// MCS 28-31 treated cleanly: 28 is max 64QAM TBS 26 or reserved retransmission when marked;
+// per 3GPP TS 36.213, 29-31 are reserved retransmissions (28-31 in 256QAM table).
+const MCS_64QAM_DL_TABLE: McsRow[] = [
+  { qam: 'QPSK', qm: 2, itbs: 0, eff: 0.23, rate: 0.12 },
+  { qam: 'QPSK', qm: 2, itbs: 1, eff: 0.31, rate: 0.15 },
+  { qam: 'QPSK', qm: 2, itbs: 2, eff: 0.38, rate: 0.19 },
+  { qam: 'QPSK', qm: 2, itbs: 3, eff: 0.49, rate: 0.25 },
+  { qam: 'QPSK', qm: 2, itbs: 4, eff: 0.60, rate: 0.30 },
+  { qam: 'QPSK', qm: 2, itbs: 5, eff: 0.74, rate: 0.37 },
+  { qam: 'QPSK', qm: 2, itbs: 6, eff: 0.88, rate: 0.44 },
+  { qam: 'QPSK', qm: 2, itbs: 7, eff: 1.03, rate: 0.51 },
+  { qam: 'QPSK', qm: 2, itbs: 8, eff: 1.18, rate: 0.59 },
+  { qam: 'QPSK', qm: 2, itbs: 9, eff: 1.33, rate: 0.66 },
+  { qam: '16QAM', qm: 4, itbs: 9, eff: 1.33, rate: 0.33 },
+  { qam: '16QAM', qm: 4, itbs: 10, eff: 1.48, rate: 0.37 },
+  { qam: '16QAM', qm: 4, itbs: 11, eff: 1.70, rate: 0.42 },
+  { qam: '16QAM', qm: 4, itbs: 12, eff: 1.91, rate: 0.48 },
+  { qam: '16QAM', qm: 4, itbs: 13, eff: 2.16, rate: 0.54 },
+  { qam: '16QAM', qm: 4, itbs: 14, eff: 2.41, rate: 0.60 },
+  { qam: '16QAM', qm: 4, itbs: 15, eff: 2.57, rate: 0.64 },
+  { qam: '64QAM', qm: 6, itbs: 15, eff: 2.57, rate: 0.43 },
+  { qam: '64QAM', qm: 6, itbs: 16, eff: 2.73, rate: 0.46 },
+  { qam: '64QAM', qm: 6, itbs: 17, eff: 3.03, rate: 0.51 },
+  { qam: '64QAM', qm: 6, itbs: 18, eff: 3.32, rate: 0.56 },
+  { qam: '64QAM', qm: 6, itbs: 19, eff: 3.61, rate: 0.61 },
+  { qam: '64QAM', qm: 6, itbs: 20, eff: 3.90, rate: 0.65 },
+  { qam: '64QAM', qm: 6, itbs: 21, eff: 4.21, rate: 0.70 },
+  { qam: '64QAM', qm: 6, itbs: 22, eff: 4.52, rate: 0.75 },
+  { qam: '64QAM', qm: 6, itbs: 23, eff: 4.82, rate: 0.80 },
+  { qam: '64QAM', qm: 6, itbs: 24, eff: 5.12, rate: 0.85 },
+  { qam: '64QAM', qm: 6, itbs: 25, eff: 5.33, rate: 0.89 },
+  { qam: '64QAM', qm: 6, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: 'QPSK', qm: 2, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '16QAM', qm: 4, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '64QAM', qm: 6, itbs: -1, eff: 0, rate: 0, retrans: true },
+];
+
+// 3GPP TS 36.213 Table 8.6.1-1 (Uplink MCS — QPSK 0-10, 16QAM 11-20, 64QAM 21-27, Retrans 28-31)
+const MCS_UL_TABLE: McsRow[] = [
+  { qam: 'QPSK', qm: 2, itbs: 0, eff: 0.23, rate: 0.12 },
+  { qam: 'QPSK', qm: 2, itbs: 1, eff: 0.31, rate: 0.15 },
+  { qam: 'QPSK', qm: 2, itbs: 2, eff: 0.38, rate: 0.19 },
+  { qam: 'QPSK', qm: 2, itbs: 3, eff: 0.49, rate: 0.25 },
+  { qam: 'QPSK', qm: 2, itbs: 4, eff: 0.60, rate: 0.30 },
+  { qam: 'QPSK', qm: 2, itbs: 5, eff: 0.74, rate: 0.37 },
+  { qam: 'QPSK', qm: 2, itbs: 6, eff: 0.88, rate: 0.44 },
+  { qam: 'QPSK', qm: 2, itbs: 7, eff: 1.03, rate: 0.51 },
+  { qam: 'QPSK', qm: 2, itbs: 8, eff: 1.18, rate: 0.59 },
+  { qam: 'QPSK', qm: 2, itbs: 9, eff: 1.33, rate: 0.66 },
+  { qam: 'QPSK', qm: 2, itbs: 10, eff: 1.48, rate: 0.74 },
+  { qam: '16QAM', qm: 4, itbs: 10, eff: 1.48, rate: 0.37 },
+  { qam: '16QAM', qm: 4, itbs: 11, eff: 1.70, rate: 0.42 },
+  { qam: '16QAM', qm: 4, itbs: 12, eff: 1.91, rate: 0.48 },
+  { qam: '16QAM', qm: 4, itbs: 13, eff: 2.16, rate: 0.54 },
+  { qam: '16QAM', qm: 4, itbs: 14, eff: 2.41, rate: 0.60 },
+  { qam: '16QAM', qm: 4, itbs: 15, eff: 2.57, rate: 0.64 },
+  { qam: '16QAM', qm: 4, itbs: 16, eff: 2.73, rate: 0.68 },
+  { qam: '16QAM', qm: 4, itbs: 17, eff: 3.03, rate: 0.76 },
+  { qam: '16QAM', qm: 4, itbs: 18, eff: 3.32, rate: 0.83 },
+  { qam: '16QAM', qm: 4, itbs: 19, eff: 3.61, rate: 0.90 },
+  { qam: '64QAM', qm: 6, itbs: 19, eff: 3.61, rate: 0.60 },
+  { qam: '64QAM', qm: 6, itbs: 20, eff: 3.90, rate: 0.65 },
+  { qam: '64QAM', qm: 6, itbs: 21, eff: 4.21, rate: 0.70 },
+  { qam: '64QAM', qm: 6, itbs: 22, eff: 4.52, rate: 0.75 },
+  { qam: '64QAM', qm: 6, itbs: 23, eff: 4.82, rate: 0.80 },
+  { qam: '64QAM', qm: 6, itbs: 24, eff: 5.12, rate: 0.85 },
+  { qam: '64QAM', qm: 6, itbs: 25, eff: 5.33, rate: 0.89 },
+  { qam: '64QAM', qm: 6, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: 'QPSK', qm: 2, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '16QAM', qm: 4, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '64QAM', qm: 6, itbs: -1, eff: 0, rate: 0, retrans: true },
+];
+
+// 3GPP TS 36.213 Table 7.1.7.1-2 (256QAM Downlink — Cat 11+ / 5G CPE)
+const MCS_256QAM_DL_TABLE: McsRow[] = [
   { qam: 'QPSK', qm: 2, itbs: 0, eff: 0.23, rate: 0.12 },
   { qam: 'QPSK', qm: 2, itbs: 2, eff: 0.38, rate: 0.19 },
   { qam: 'QPSK', qm: 2, itbs: 4, eff: 0.60, rate: 0.30 },
@@ -386,24 +522,34 @@ const MCS_256QAM_TABLE: Array<{
   { qam: '256QAM', qm: 8, itbs: 31, eff: 7.16, rate: 0.89 },
   { qam: '256QAM', qm: 8, itbs: 32, eff: 7.41, rate: 0.93 },
   { qam: '256QAM', qm: 8, itbs: 33, eff: 7.55, rate: 0.95 },
-  // Retransmissions
-  { qam: 'QPSK', qm: 2, itbs: 8, eff: 1.18, rate: 0.59, retrans: true },
-  { qam: '16QAM', qm: 4, itbs: 15, eff: 2.57, rate: 0.64, retrans: true },
-  { qam: '64QAM', qm: 6, itbs: 24, eff: 5.12, rate: 0.85, retrans: true },
-  { qam: '256QAM', qm: 8, itbs: 27, eff: 5.95, rate: 0.74, retrans: true },
+  // Retransmissions (reserved TBS per 3GPP TS 36.213 Table 7.1.7.1-2)
+  { qam: 'QPSK', qm: 2, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '16QAM', qm: 4, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '64QAM', qm: 6, itbs: -1, eff: 0, rate: 0, retrans: true },
+  { qam: '256QAM', qm: 8, itbs: -1, eff: 0, rate: 0, retrans: true },
 ];
 
 /**
- * تحليل كامل لرقم MCS وفق معيار 3GPP TS 36.213 و 38.214
+ * Analyzes an LTE MCS index per 3GPP TS 36.213.
+ * Uses 64QAM table for B525s-65a Cat 6 (`maxDlModulation === '64QAM'`) and UL,
+ * and 256QAM table only when `direction === 'dl' && maxDlModulation === '256QAM'`.
  */
-export function analyzeMcs(mcsInput: number | string): McsAnalysis {
-  const mcs = typeof mcsInput === 'number' ? mcsInput : parseInt(String(mcsInput).trim(), 10);
-  if (isNaN(mcs) || mcs < 0 || mcs > 31) {
+export function analyzeMcs(
+  mcsInput: number | string,
+  direction: McsDirection = 'dl',
+  maxDlModulation: MaxDlModulation = '64QAM'
+): McsAnalysis {
+  const mcs =
+    typeof mcsInput === 'number'
+      ? Math.trunc(mcsInput)
+      : parseInt(String(mcsInput ?? '').trim(), 10);
+
+  if (!Number.isFinite(mcs) || mcs < 0 || mcs > 31) {
     return {
       mcs: -1,
       qam: '-',
       bitsPerSymbol: 0,
-      tbsIndex: 0,
+      tbsIndex: -1,
       codeRate: 0,
       spectralEfficiency: 0,
       maxThroughput20Mhz2x2: 0,
@@ -416,28 +562,40 @@ export function analyzeMcs(mcsInput: number | string): McsAnalysis {
     };
   }
 
-  const item = MCS_256QAM_TABLE[mcs];
+  const table =
+    direction === 'ul'
+      ? MCS_UL_TABLE
+      : maxDlModulation === '256QAM'
+        ? MCS_256QAM_DL_TABLE
+        : MCS_64QAM_DL_TABLE;
+
+  const item = table[mcs];
+  const isRetrans = Boolean(item.retrans);
+
   let color = '#f97316';
   let bg = 'bg-orange-950/80 text-orange-400 border-orange-500/40';
   let badgeClass = 'bg-orange-950/80 text-orange-400 border-orange-500/40';
 
-  if (item.qam === '256QAM') {
+  if (isRetrans) {
+    color = '#94a3b8';
+    bg = 'bg-slate-800/90 text-slate-300 border-slate-600/50';
+    badgeClass = 'bg-slate-800/90 text-slate-300 border-slate-600/50';
+  } else if (item.qam === '256QAM') {
     color = '#10b981';
     bg = 'bg-emerald-950/80 text-emerald-400 border-emerald-500/40';
     badgeClass = 'bg-emerald-950/80 text-emerald-400 border-emerald-500/40 shadow-emerald-950 shadow-sm';
   } else if (item.qam === '64QAM') {
-    color = '#f59e0b';
-    bg = 'bg-amber-950/80 text-amber-300 border-amber-500/40';
-    badgeClass = 'bg-amber-950/80 text-amber-300 border-amber-500/40';
+    color = '#22c55e';
+    bg = 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40';
+    badgeClass = 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40';
   } else if (item.qam === '16QAM') {
     color = '#eab308';
     bg = 'bg-yellow-950/80 text-yellow-400 border-yellow-500/40';
     badgeClass = 'bg-yellow-950/80 text-yellow-400 border-yellow-500/40';
   }
 
-  // حساب السرعة النظرية القصوى لـ 20 ميجاهرتز (100 PRB = 13,440 data RE/subframe)
-  const throughput2x2 = Math.round(13.44 * item.qm * item.rate * 2);
-  const throughput4x4 = Math.round(13.44 * item.qm * item.rate * 4);
+  const throughput2x2 = isRetrans ? 0 : Math.round(13.44 * item.qm * item.rate * 2);
+  const throughput4x4 = isRetrans ? 0 : Math.round(13.44 * item.qm * item.rate * 4);
 
   return {
     mcs,
@@ -451,135 +609,196 @@ export function analyzeMcs(mcsInput: number | string): McsAnalysis {
     color,
     bg,
     badgeClass,
-    retransmission: Boolean(item.retrans),
-    description: `${item.qam} (${item.qm} bits/sym, TBS ${item.itbs})`,
+    retransmission: isRetrans,
+    description: isRetrans
+      ? `إعادة إرسال (${item.qam} - Retransmission / TBS محجوز)`
+      : `${item.qam} (${item.qm} bits/sym, TBS ${item.itbs})`,
   };
 }
 
-/**
- * حساب نمط التضمين الرقمي QAM وقيمة TBS من رقم MCS
- * متوافق بشكل كامل مع فيرموير هواوي وإسكربت Huawei Manager الأصلي
- */
-export function calcQam(mcsStr: string): { qam: string; tbs: string; color: string; bg: string } {
-  const analysis = analyzeMcs(mcsStr);
+export function calcQam(
+  mcsStr: string,
+  direction: McsDirection = 'dl',
+  maxDlModulation: MaxDlModulation = '64QAM'
+): { qam: string; tbs: string; color: string; bg: string; retransmission: boolean } {
+  const analysis = analyzeMcs(mcsStr, direction, maxDlModulation);
   return {
-    qam: analysis.qam,
-    tbs: analysis.mcs >= 0 ? String(analysis.tbsIndex) : '-',
+    qam: analysis.retransmission ? `${analysis.qam} (Retx)` : analysis.qam,
+    tbs: analysis.retransmission ? 'Reserved' : analysis.tbsIndex >= 0 ? String(analysis.tbsIndex) : '-',
     color: analysis.color,
     bg: analysis.bg,
+    retransmission: analysis.retransmission,
   };
 }
 
 // ============================================================================
-// 4. خوارزمية فك تشفير وتسمية خلايا الأبراج (eNodeB ID / Sector / PCI / Cell ID)
+// 4. Tower Cell Decoder (eNodeB / gNodeB / Sector / PCI — 3GPP TS 36.401 & 38.413)
 // ============================================================================
 
 export interface TowerDetails {
-  eci: number;              // E-UTRAN Cell Identifier (28-bit)
-  eciHex: string;           // Hex representation e.g. "0x0246B401"
-  enodebId: number;         // Macro eNodeB ID (20-bit): eci >> 8
-  enodebHex: string;        // Hex eNodeB ID e.g. "0x0246B4"
-  sectorId: number;         // Sector ID / Local Cell ID: eci & 0xFF
-  sectorHex: string;        // Hex Sector e.g. "0x01"
-  sectorOrientation: string;// Estimated sector name (Alpha, Beta, Gamma)
-  pci: number;              // Physical Cell ID (0 - 503 LTE / 0 - 1007 5G)
-  pss: number;              // Primary Synchronization Signal (pci % 3)
-  sss: number;              // Secondary Synchronization Signal Group (pci / 3)
-  crsInterferenceWarning: boolean; // Flag for CRS reference signal collision
+  eci: number;              // E-UTRAN Cell Identifier (28-bit) or NR NCI (36-bit)
+  eciHex: string;           // e.g. "0x0246C143"
+  enodebId: number;         // Macro eNodeB ID (20-bit: eci >> 8) or gNodeB ID for 5G SA
+  enodebHex: string;
+  sectorId: number;         // Sector / Local Cell ID (8-bit: eci & 0xFF)
+  sectorHex: string;
+  pci: number | null;       // Valid PCI (0..503 LTE, 0..1007 5G), or null when missing
+  pss: number | null;       // pci % 3 when pci is present
+  sss: number | null;       // Math.floor(pci / 3) when pci is present
+  is5g: boolean;
   tac?: string;
   tacHex?: string;
-  cellMapperUrl: string;    // Deep link to CellMapper
+  plmn?: string;
+  cellMapperUrl: string;
 }
 
 /**
- * فك تشفير رقم الخلية Cell ID و PCI بدقة رياضية 100%
- * مع تقسيم البرج eNodeB (20-bit) والقطاع Sector (8-bit) وفق معيار 3GPP TS 36.401
+ * Decodes Huawei `<cell_id>` strictly as Base-10 unless explicitly prefixed with `0x`
+ * or containing hexadecimal letters `[a-fA-F]`.
+ * Example: `'38192451'` -> `enodebId = 149189`, `sectorId = 67`.
  */
 export function decodeTowerCell(
   cellIdInput: string | number,
-  pciInput?: string | number,
+  pciInput?: string | number | null,
   tacInput?: string | number,
-  plmnInput?: string
+  plmnInput?: string,
+  is5g?: boolean
+): TowerDetails;
+export function decodeTowerCell(
+  cellIdInput: string | number,
+  pciInput?: string | number | null,
+  plmnInput?: string,
+  is5g?: boolean
+): TowerDetails;
+export function decodeTowerCell(
+  cellIdInput: string | number,
+  pciInput?: string | number | null,
+  arg3?: string | number,
+  arg4?: string | boolean,
+  arg5?: boolean
 ): TowerDetails {
-  let eci = 0;
-  const rawStr = String(cellIdInput || '').trim();
+  let tacInput: string | number | undefined;
+  let plmnInput: string | undefined;
+  let is5g = false;
 
-  // معالجة المدخل سواء كان بصيغة Hex (0x...) أو عشري
-  if (rawStr.startsWith('0x') || rawStr.startsWith('0X')) {
-    eci = parseInt(rawStr, 16) || 0;
-  } else if (/^[0-9a-fA-F]+$/.test(rawStr) && (rawStr.length === 8 || /[a-fA-F]/.test(rawStr))) {
-    eci = parseInt(rawStr, 16) || 0;
-  } else {
-    eci = parseInt(rawStr, 10) || 0;
+  if (typeof arg4 === 'boolean') {
+    // Called as decodeTowerCell(cellId, pci, plmn?, is5g)
+    plmnInput = arg3 !== undefined ? String(arg3) : undefined;
+    is5g = arg4;
+  } else if (typeof arg4 === 'string') {
+    // Called as decodeTowerCell(cellId, pci, tac, plmn, is5g?)
+    tacInput = arg3;
+    plmnInput = arg4;
+    is5g = Boolean(arg5);
+  } else if (arg3 !== undefined) {
+    // 3-arg call: disambiguate PLMN (known carrier or 5-6 digits starting with valid MCC) vs TAC
+    const str3 = String(arg3).trim();
+    const digits3 = str3.replace(/[^\d]/g, '');
+    if (CARRIERS[digits3]) {
+      plmnInput = digits3;
+    } else {
+      tacInput = str3;
+    }
+    is5g = Boolean(arg5);
   }
 
-  // في شبكات LTE Macro: eNodeB ID يأخذ أول 20 بت، والقطاع يأخذ آخر 8 بت
-  const enodebId = Math.floor(eci / 256);
-  const sectorId = eci % 256;
-
-  // فك تشفير PCI (Physical Cell ID = 3 * SSS + PSS)
-  const pciNum = parseInt(String(pciInput || '0').trim(), 10) || 0;
-  const pss = pciNum % 3; // 0, 1, 2
-  const sss = Math.floor(pciNum / 3);
-
-  // تقدير اتجاه القطاع (Azimuth Sector Modeling)
-  let sectorOrientation = `قطاع ${sectorId}`;
-  if (sectorId === 0 || sectorId === 1 || sectorId === 11 || sectorId === 21) {
-    sectorOrientation = `القطاع الأول Alpha (~0°-60° ش/ش.ق)`;
-  } else if (sectorId === 2 || sectorId === 12 || sectorId === 22) {
-    sectorOrientation = `القطاع الثاني Beta (~120°-180° ج/ج.ش)`;
-  } else if (sectorId === 3 || sectorId === 13 || sectorId === 23) {
-    sectorOrientation = `القطاع الثالث Gamma (~240°-300° غ/ج.غ)`;
+  const rawStr = String(cellIdInput ?? '').trim();
+  let eciBig = 0n;
+  if (rawStr) {
+    try {
+      if (/^0x[0-9a-fA-F]+$/.test(rawStr)) {
+        eciBig = BigInt(rawStr);
+      } else if (/[a-fA-F]/.test(rawStr) && /^[0-9a-fA-F]+$/.test(rawStr)) {
+        eciBig = BigInt('0x' + rawStr);
+      } else if (/^\d+$/.test(rawStr)) {
+        eciBig = BigInt(rawStr);
+      } else {
+        const parsedDec = parseInt(rawStr, 10);
+        if (Number.isFinite(parsedDec) && parsedDec > 0) {
+          eciBig = BigInt(parsedDec);
+        }
+      }
+    } catch {
+      eciBig = 0n;
+    }
   }
 
-  // معالجة TAC
-  const tacStr = String(tacInput || '').trim();
+  const eci = Number(eciBig);
+  // LTE 28-bit ECI: 20-bit eNodeB + 8-bit sector; 5G NR 36-bit NCI: default 22-bit gNodeB + 14-bit sector
+  const useNrSplit = is5g || eciBig > 0x0fffffffn;
+  const enodebId = useNrSplit ? Number(eciBig >> 14n) : Number(eciBig >> 8n);
+  const sectorId = useNrSplit ? Number(eciBig & 0x3fffn) : Number(eciBig & 0xffn);
+
+  // Distinguish valid PCI = 0 from missing PCI
+  let pci: number | null = null;
+  if (pciInput !== undefined && pciInput !== null) {
+    const pciStr = String(pciInput).trim();
+    if (pciStr !== '' && /^-?\d+$/.test(pciStr)) {
+      const parsedPci = parseInt(pciStr, 10);
+      const maxPci = is5g ? 1007 : 503;
+      if (Number.isFinite(parsedPci) && parsedPci >= 0 && parsedPci <= maxPci) {
+        pci = parsedPci;
+      }
+    }
+  }
+
+  const pss = pci !== null ? pci % 3 : null;
+  const sss = pci !== null ? Math.floor(pci / 3) : null;
+
+  const tacStr = tacInput !== undefined && tacInput !== null ? String(tacInput).trim() : '';
   let tacHex = '';
   if (tacStr) {
     const tacNum = parseInt(tacStr, 10);
-    if (!isNaN(tacNum)) {
+    if (Number.isFinite(tacNum) && tacNum >= 0) {
       tacHex = '0x' + tacNum.toString(16).toUpperCase();
     }
   }
 
-  // رابط CellMapper العالمي
-  const mcc = plmnInput ? plmnInput.slice(0, 3) : '420';
-  const mnc = plmnInput ? plmnInput.slice(3) : '01';
-  const cellMapperUrl = enodebId > 0
-    ? `https://www.cellmapper.net/map?MCC=${mcc}&MNC=${mnc}&type=LTE&latitude=0&longitude=0&zoom=14`
-    : 'https://www.cellmapper.net/';
+  const cleanPlmn = (plmnInput || '').replace(/[^\d]/g, '');
+  let cellMapperUrl = 'https://www.cellmapper.net/';
+  if (enodebId > 0 && cleanPlmn.length >= 5) {
+    const mcc = cleanPlmn.slice(0, 3);
+    const mnc = cleanPlmn.slice(3);
+    const ratType = is5g ? 'NR' : 'LTE';
+    cellMapperUrl = `https://www.cellmapper.net/map?MCC=${mcc}&MNC=${mnc}&type=${ratType}&tower=${enodebId}`;
+  }
 
   return {
     eci,
-    eciHex: '0x' + eci.toString(16).toUpperCase().padStart(8, '0'),
+    eciHex: '0x' + eciBig.toString(16).toUpperCase().padStart(8, '0'),
     enodebId,
     enodebHex: '0x' + enodebId.toString(16).toUpperCase(),
     sectorId,
     sectorHex: '0x' + sectorId.toString(16).toUpperCase().padStart(2, '0'),
-    sectorOrientation,
-    pci: pciNum,
+    pci,
     pss,
     sss,
-    crsInterferenceWarning: pciNum > 0 && pss === 0, // Reminder for CRS overlap
-    tac: tacStr,
-    tacHex,
+    is5g,
+    tac: tacStr || undefined,
+    tacHex: tacHex || undefined,
+    plmn: cleanPlmn || undefined,
     cellMapperUrl,
   };
 }
 
 // ============================================================================
-// 5. قاعدة بيانات شركات الاتصالات (Carriers Database)
+// 5. MENA Carriers Database (MCC + MNC)
 // ============================================================================
 
 export const CARRIERS: Record<string, { name: string; country: string; flag: string }> = {
+  // العراق
+  '41805': { name: 'Asiacell (آسيا سيل)', country: 'العراق', flag: '🇮🇶' },
+  '41820': { name: 'Zain Iraq (زين العراق)', country: 'العراق', flag: '🇮🇶' },
+  '41840': { name: 'Korek Telecom (كورك)', country: 'العراق', flag: '🇮🇶' },
+
   // المملكة العربية السعودية
   '42001': { name: 'STC (الاتصالات السعودية)', country: 'السعودية', flag: '🇸🇦' },
   '42003': { name: 'Mobily (موبايلي)', country: 'السعودية', flag: '🇸🇦' },
   '42004': { name: 'Zain KSA (زين السعودية)', country: 'السعودية', flag: '🇸🇦' },
   '42005': { name: 'Virgin Mobile (فيرجن)', country: 'السعودية', flag: '🇸🇦' },
   '42006': { name: 'Lebara (ليبارا)', country: 'السعودية', flag: '🇸🇦' },
-  '42021': { name: 'Salam Telecom (سلام)', country: 'السعودية', flag: '🇸🇦' },
   '42007': { name: 'Red Bull Mobile', country: 'السعودية', flag: '🇸🇦' },
+  '42021': { name: 'Salam Telecom (سلام)', country: 'السعودية', flag: '🇸🇦' },
 
   // الإمارات العربية المتحدة
   '42402': { name: 'Etisalat (اتصالات e&)', country: 'الإمارات', flag: '🇦🇪' },
@@ -606,19 +825,14 @@ export const CARRIERS: Record<string, { name: string; country: string; flag: str
 
   // الأردن
   '41601': { name: 'Zain Jordan (زين الأردن)', country: 'الأردن', flag: '🇯🇴' },
-  '41677': { name: 'Orange Jordan (أورنج الأردن)', country: 'الأردن', flag: '🇯🇴' },
   '41602': { name: 'Umniah (أمنية)', country: 'الأردن', flag: '🇯🇴' },
+  '41677': { name: 'Orange Jordan (أورنج الأردن)', country: 'الأردن', flag: '🇯🇴' },
 
   // مصر
   '60201': { name: 'Vodafone Egypt (فودافون مصر)', country: 'مصر', flag: '🇪🇬' },
   '60202': { name: 'Orange Egypt (أورنج مصر)', country: 'مصر', flag: '🇪🇬' },
   '60203': { name: 'Etisalat Egypt (اتصالات مصر)', country: 'مصر', flag: '🇪🇬' },
   '60204': { name: 'WE (المصرية للاتصالات)', country: 'مصر', flag: '🇪🇬' },
-
-  // العراق
-  '41820': { name: 'Zain Iraq (زين العراق)', country: 'العراق', flag: '🇮🇶' },
-  '41805': { name: 'Asiacell (آسيا سيل)', country: 'العراق', flag: '🇮🇶' },
-  '41840': { name: 'Korek Telecom (كورك)', country: 'العراق', flag: '🇮🇶' },
 };
 
 export function getCarrierInfo(mcc_mnc: string): { name: string; country: string; flag: string } | null {
@@ -627,37 +841,85 @@ export function getCarrierInfo(mcc_mnc: string): { name: string; country: string
   return CARRIERS[clean] || null;
 }
 
+// ============================================================================
+// 6. Safe UCS-2 Hex Decoder for SMS / USSD
+// ============================================================================
+
+function isExpectedUcs2CodeUnit(code: number): boolean {
+  if (code === 0x09 || code === 0x0a || code === 0x0d) return true;
+  if (code >= 0x0020 && code <= 0x007e) return true; // Printable ASCII
+  if (code >= 0x00a0 && code <= 0x024f) return true; // Latin-1 / Extended
+  if (code >= 0x0600 && code <= 0x06ff) return true; // Arabic
+  if (code >= 0x0750 && code <= 0x077f) return true; // Arabic Supplement
+  if (code >= 0x2000 && code <= 0x206f) return true; // General punctuation & RTL marks
+  if (code >= 0xfb50 && code <= 0xfdff) return true; // Arabic Presentation Forms-A
+  if (code >= 0xfe70 && code <= 0xfeff) return true; // Arabic Presentation Forms-B
+  return false;
+}
+
+function isArabicOrNonAsciiTextUnit(code: number): boolean {
+  if (code >= 0x0600 && code <= 0x06ff) return true;
+  if (code >= 0x0750 && code <= 0x077f) return true;
+  if (code >= 0x00a0 && code <= 0x024f) return true;
+  if (code >= 0xfb50 && code <= 0xfdff) return true;
+  if (code >= 0xfe70 && code <= 0xfeff) return true;
+  return false;
+}
+
 /**
- * فك تشفير نصوص رسائل SMS واستجابات USSD المشفرة بنظام UCS-2 Hex في راوترات هواوي
+ * Decodes Huawei UCS-2 UTF-16BE hex strings from SMS/USSD responses without
+ * mangling plain phone numbers (e.g. `077012345678`), OTPs, or arbitrary hex IDs.
  */
 export function decodeUcs2OrText(raw: string): string {
   if (!raw) return '';
   const trimmed = raw.trim();
-  // Check if it's hex encoded: length >= 4, multiple of 4, only hex characters
-  if (trimmed.length >= 4 && trimmed.length % 4 === 0 && /^[0-9a-fA-F]+$/.test(trimmed)) {
-    // Avoid accidentally decoding pure 4-8 digit numbers (like PINs, OTPs, or years "2026", "9200", "1234")
-    const isPureDigits = /^\d+$/.test(trimmed);
-    if (isPureDigits && trimmed.length <= 8) {
-      return raw;
-    }
-    try {
-      let decoded = '';
-      let isSensible = true;
-      for (let i = 0; i < trimmed.length; i += 4) {
-        const code = parseInt(trimmed.substring(i, i + 4), 16);
-        // Valid unicode characters should not be control codes (except newline, tab, cr)
-        if (code < 32 && code !== 10 && code !== 13 && code !== 9) {
-          isSensible = false;
-          break;
-        }
-        decoded += String.fromCharCode(code);
-      }
-      if (isSensible && decoded.trim().length > 0) {
-        return decoded;
-      }
-    } catch {
-      return raw;
-    }
+  if (trimmed.length < 4 || trimmed.length % 4 !== 0 || !/^[0-9a-fA-F]+$/.test(trimmed)) {
+    return raw;
   }
-  return raw;
+
+  const isPureDigits = /^\d+$/.test(trimmed);
+  const blockCount = trimmed.length / 4;
+  let decoded = '';
+  let nonAsciiCount = 0;
+  let asciiZeroPrefixCount = 0;
+
+  for (let i = 0; i < trimmed.length; i += 4) {
+    const chunk = trimmed.substring(i, i + 4);
+    const code = parseInt(chunk, 16);
+
+    // Handle valid UTF-16 surrogate pairs (e.g. emoji)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 8 > trimmed.length) return raw;
+      const low = parseInt(trimmed.substring(i + 4, i + 8), 16);
+      if (low < 0xdc00 || low > 0xdfff) return raw;
+      decoded += String.fromCharCode(code, low);
+      nonAsciiCount++;
+      i += 4;
+      continue;
+    }
+
+    if (!isExpectedUcs2CodeUnit(code)) {
+      return raw;
+    }
+
+    if (isArabicOrNonAsciiTextUnit(code)) {
+      nonAsciiCount++;
+    } else if (chunk.startsWith('00')) {
+      asciiZeroPrefixCount++;
+    }
+
+    decoded += String.fromCharCode(code);
+  }
+
+  // Pure-decimal strings (like Iraqi phone numbers `077012345678` or PINs) must NEVER be mangled;
+  // only accept if every 4-char block is valid Arabic/ASCII UTF-16BE with genuine Arabic characters
+  if (isPureDigits) {
+    if (blockCount < 2 || nonAsciiCount === 0) {
+      return raw;
+    }
+  } else if (nonAsciiCount === 0 && asciiZeroPrefixCount === 0) {
+    return raw;
+  }
+
+  return decoded.trim().length > 0 ? decoded : raw;
 }

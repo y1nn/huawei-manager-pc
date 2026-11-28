@@ -1,28 +1,38 @@
 /**
- * Comprehensive MAC OUI Vendor and Device Classification Utility
- * Covers major smartphone, computer, TV, gaming, and IoT manufacturers.
+ * MAC OUI Vendor, Hostname Classification, and Cached Custom Device Name Utility.
+ * - Consistently normalizes MAC addresses (trimmed, uppercase, colon-delimited XX:XX:XX:XX:XX:XX).
+ * - Combines OUI lookup with word-boundary hostname classification.
+ * - Caches custom device names in memory to avoid localStorage JSON parsing on every poll.
  */
 
-// Popular OUI Prefix (first 3 octets formatted as XX:XX:XX)
-const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc' | 'tv' | 'iot' | 'console' | 'router' }> = {
+export type DeviceCategory = 'mobile' | 'pc' | 'tv' | 'iot' | 'console' | 'router' | 'unknown';
+
+interface OuiEntry {
+  vendor: string;
+  defaultType: Exclude<DeviceCategory, 'unknown'>;
+}
+
+const MAC_OUI_MAP: Record<string, OuiEntry> = {
   // Apple Inc.
   'F0:18:98': { vendor: 'Apple', defaultType: 'mobile' },
   '00:17:F2': { vendor: 'Apple', defaultType: 'pc' },
-  '3C:22:FB': { vendor: 'Apple', defaultType: 'mobile' },
+  '3C:22:FB': { vendor: 'Apple', defaultType: 'pc' },
   '70:81:EB': { vendor: 'Apple', defaultType: 'mobile' },
   'AC:BC:32': { vendor: 'Apple', defaultType: 'pc' },
-  'B8:E8:56': { vendor: 'Apple', defaultType: 'mobile' },
+  'B8:E8:56': { vendor: 'Apple', defaultType: 'pc' },
   '40:B4:CD': { vendor: 'Apple', defaultType: 'mobile' },
-  'A4:83:E7': { vendor: 'Apple', defaultType: 'mobile' },
-  '88:66:5A': { vendor: 'Apple', defaultType: 'mobile' },
+  'A4:83:E7': { vendor: 'Apple', defaultType: 'pc' },
+  '88:66:5A': { vendor: 'Apple', defaultType: 'pc' },
   'BC:D0:74': { vendor: 'Apple', defaultType: 'mobile' },
   'F4:F1:5A': { vendor: 'Apple', defaultType: 'mobile' },
   'FC:FC:48': { vendor: 'Apple', defaultType: 'pc' },
-  '14:10:9F': { vendor: 'Apple', defaultType: 'mobile' },
+  '14:10:9F': { vendor: 'Apple', defaultType: 'pc' },
   '28:CF:E9': { vendor: 'Apple', defaultType: 'mobile' },
   '90:FD:61': { vendor: 'Apple', defaultType: 'mobile' },
   'A8:66:7F': { vendor: 'Apple', defaultType: 'mobile' },
   'DC:A9:04': { vendor: 'Apple', defaultType: 'mobile' },
+  '38:F9:D3': { vendor: 'Apple', defaultType: 'pc' },
+  '78:7B:8A': { vendor: 'Apple', defaultType: 'pc' },
 
   // Samsung Electronics
   'DC:54:75': { vendor: 'Samsung', defaultType: 'mobile' },
@@ -38,6 +48,7 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '78:47:1D': { vendor: 'Samsung', defaultType: 'mobile' },
   'CC:07:AB': { vendor: 'Samsung', defaultType: 'mobile' },
   'E8:50:8B': { vendor: 'Samsung', defaultType: 'mobile' },
+  'D0:22:BE': { vendor: 'Samsung', defaultType: 'mobile' },
 
   // Huawei Technologies & Honor
   '70:89:CC': { vendor: 'Huawei', defaultType: 'router' },
@@ -53,6 +64,7 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '3C:CD:36': { vendor: 'Huawei', defaultType: 'mobile' },
   '08:7A:4C': { vendor: 'Huawei', defaultType: 'mobile' },
   'E0:19:54': { vendor: 'Huawei', defaultType: 'router' },
+  'AC:E2:15': { vendor: 'Huawei', defaultType: 'router' },
 
   // Xiaomi Communications
   '34:80:0D': { vendor: 'Xiaomi', defaultType: 'mobile' },
@@ -64,6 +76,7 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '9C:99:A0': { vendor: 'Xiaomi', defaultType: 'mobile' },
   '58:44:98': { vendor: 'Xiaomi', defaultType: 'iot' },
   '74:51:BA': { vendor: 'Xiaomi', defaultType: 'mobile' },
+  '28:6C:07': { vendor: 'Xiaomi', defaultType: 'iot' },
 
   // Sony Interactive & Electronics
   '00:04:1F': { vendor: 'Sony', defaultType: 'tv' },
@@ -90,6 +103,8 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   'B4:96:91': { vendor: 'Intel PC', defaultType: 'pc' },
   'C8:5B:76': { vendor: 'Intel PC', defaultType: 'pc' },
   'F8:63:3F': { vendor: 'Intel PC', defaultType: 'pc' },
+  '34:02:86': { vendor: 'Intel PC', defaultType: 'pc' },
+  '48:51:B7': { vendor: 'Intel PC', defaultType: 'pc' },
 
   // Microsoft Corporation
   '00:15:5D': { vendor: 'Microsoft Hyper-V', defaultType: 'pc' },
@@ -130,7 +145,7 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '30:52:CB': { vendor: 'Lenovo', defaultType: 'pc' },
   '80:6E:6D': { vendor: 'Motorola', defaultType: 'mobile' },
 
-  // Asus (ASUSTek)
+  // ASUS (ASUSTek)
   '00:1B:FC': { vendor: 'ASUS', defaultType: 'pc' },
   '04:D4:C4': { vendor: 'ASUS ROG', defaultType: 'pc' },
   '2C:4D:54': { vendor: 'ASUS', defaultType: 'pc' },
@@ -148,7 +163,7 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '34:AF:2C': { vendor: 'Nintendo Switch', defaultType: 'console' },
   '98:B6:E9': { vendor: 'Nintendo Switch', defaultType: 'console' },
 
-  // Networking Gear (TP-Link, Netgear, D-Link, Cisco)
+  // Networking Gear
   '50:C7:BF': { vendor: 'TP-Link', defaultType: 'router' },
   '00:0A:EB': { vendor: 'TP-Link', defaultType: 'router' },
   '14:CC:20': { vendor: 'TP-Link', defaultType: 'router' },
@@ -159,11 +174,15 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
   '20:E5:2A': { vendor: 'Netgear', defaultType: 'router' },
   '00:18:E7': { vendor: 'D-Link', defaultType: 'router' },
   '00:27:19': { vendor: 'Cisco', defaultType: 'router' },
+  '48:8F:5A': { vendor: 'MikroTik', defaultType: 'router' },
+  'DC:2C:6E': { vendor: 'MikroTik', defaultType: 'router' },
 
-  // Raspberry Pi
+  // Raspberry Pi & Espressif IoT
   'B8:27:EB': { vendor: 'Raspberry Pi Foundation', defaultType: 'iot' },
   'DC:A6:32': { vendor: 'Raspberry Pi 4', defaultType: 'iot' },
   'E4:5F:01': { vendor: 'Raspberry Pi 4/5', defaultType: 'iot' },
+  '24:0A:C4': { vendor: 'Espressif (IoT)', defaultType: 'iot' },
+  '30:AE:A4': { vendor: 'Espressif (IoT)', defaultType: 'iot' },
 
   // Realtek
   '00:E0:4C': { vendor: 'Realtek NIC', defaultType: 'pc' },
@@ -173,150 +192,213 @@ const MAC_OUI_MAP: Record<string, { vendor: string; defaultType: 'mobile' | 'pc'
 
 export interface VendorInfo {
   vendor: string;
-  deviceType: 'mobile' | 'pc' | 'tv' | 'iot' | 'console' | 'router' | 'unknown';
+  deviceType: DeviceCategory;
   isRandomized: boolean;
   label: string;
 }
 
-/**
- * Checks if the MAC address is a Locally Administered (Randomized / Private) address.
- * Under IEEE 802, if bit 1 of the first octet is 1 (e.g., x2, x6, xA, xE), it is private/randomized.
- */
-export function isLocallyAdministeredMac(mac: string): boolean {
-  if (!mac || mac.length < 2) return false;
-  const firstByte = parseInt(mac.slice(0, 2), 16);
-  if (isNaN(firstByte)) return false;
-  return (firstByte & 0x02) !== 0;
+interface HostnameHint {
+  vendor?: string;
+  label?: string;
+  deviceType: Exclude<DeviceCategory, 'unknown'>;
 }
 
 /**
- * Resolves vendor and device category from MAC address.
+ * Normalizes any MAC format (`aa-bb-cc-dd-ee-ff`, `aabbccddeeff`, `aabb.ccdd.eeff`)
+ * into canonical uppercase colon-delimited `AA:BB:CC:DD:EE:FF`.
+ */
+export function normalizeMac(mac: string): string {
+  if (!mac) return '';
+  const trimmed = mac.trim().toUpperCase();
+  const hexOnly = trimmed.replace(/[^0-9A-F]/g, '');
+  if (hexOnly.length === 12) {
+    return hexOnly.match(/.{2}/g)!.join(':');
+  }
+  return trimmed.replace(/-/g, ':');
+}
+
+/**
+ * Checks if the MAC address is Locally Administered (Randomized / Private).
+ * Under IEEE 802, bit 1 (0x02) of the first octet indicates a locally administered address.
+ */
+export function isLocallyAdministeredMac(mac: string): boolean {
+  const normalized = normalizeMac(mac);
+  if (normalized.length < 2) return false;
+  const firstByte = parseInt(normalized.slice(0, 2), 16);
+  if (Number.isNaN(firstByte)) return false;
+  return (firstByte & 0x02) !== 0;
+}
+
+// Word-boundary hostname matchers to prevent substring false positives ("ipcam" != "pc", "darwin" != "win", "netvision" != "tv")
+const HOSTNAME_RULES: Array<{ pattern: RegExp; hint: HostnameHint }> = [
+  // Consoles
+  { pattern: /(?:^|[\s._-])(playstation|ps[345])(?:$|[\s._-\d])/i, hint: { vendor: 'Sony PlayStation', label: 'PlayStation', deviceType: 'console' } },
+  { pattern: /(?:^|[\s._-])(xbox)(?:$|[\s._-\d])/i, hint: { vendor: 'Microsoft Xbox', label: 'Xbox', deviceType: 'console' } },
+  { pattern: /(?:^|[\s._-])(nintendo|switch)(?:$|[\s._-\d])/i, hint: { vendor: 'Nintendo', label: 'Nintendo', deviceType: 'console' } },
+
+  // Apple specific devices
+  { pattern: /(?:^|[\s._-])(macbook|imac|mac-?mini|mac-?pro|mac-?studio)(?:$|[\s._-\d])/i, hint: { vendor: 'Apple', label: 'Apple Mac', deviceType: 'pc' } },
+  { pattern: /(?:^|[\s._-])(apple-?tv)(?:$|[\s._-\d])/i, hint: { vendor: 'Apple', label: 'Apple TV', deviceType: 'tv' } },
+  { pattern: /(?:^|[\s._-])(iphone|ipad)(?:$|[\s._-\d])/i, hint: { vendor: 'Apple', label: 'Apple', deviceType: 'mobile' } },
+
+  // TVs
+  { pattern: /(?:^|[\s._-])(smart-?tv|android-?tv|fire-?tv|bravia|webos|tizen|oled|qled|roku|tv)(?:$|[\s._-\d])/i, hint: { vendor: 'تلفزيون ذكي', label: 'Smart TV', deviceType: 'tv' } },
+
+  // Routers / APs
+  { pattern: /(?:^|[\s._-])(router|repeater|extender|mesh|mikrotik|tp-?link|openwrt|b525|b535|b818|h122|cpe)(?:$|[\s._-\d])/i, hint: { vendor: 'جهاز شبكة', label: 'Router / AP', deviceType: 'router' } },
+
+  // IoT / Cameras / Smart Home
+  { pattern: /(?:^|[\s._-])(ipcam|camera|cam|esp32|esp8266|tuya|shelly|sonoff|chromecast|nest|echo|alexa|raspberrypi|printer|epson|canon)(?:$|[\s._-\d])/i, hint: { vendor: 'جهاز ذكي (IoT)', label: 'IoT', deviceType: 'iot' } },
+
+  // PCs & Laptops
+  { pattern: /(?:^|[\s._-])(desktop|laptop|workstation|thinkpad|surface|windows|win1[01]|ubuntu|fedora|pc)(?:$|[\s._-\d])/i, hint: { vendor: 'كمبيوتر / لابتوب', label: 'PC / Laptop', deviceType: 'pc' } },
+
+  // Mobile brands
+  { pattern: /(?:^|[\s._-])(galaxy|samsung)(?:$|[\s._-\d])/i, hint: { vendor: 'Samsung', label: 'Samsung', deviceType: 'mobile' } },
+  { pattern: /(?:^|[\s._-])(xiaomi|redmi|poco|mi-?phone)(?:$|[\s._-\d])/i, hint: { vendor: 'Xiaomi', label: 'Xiaomi', deviceType: 'mobile' } },
+  { pattern: /(?:^|[\s._-])(huawei|honor)(?:$|[\s._-\d])/i, hint: { vendor: 'Huawei', label: 'Huawei', deviceType: 'mobile' } },
+  { pattern: /(?:^|[\s._-])(pixel)(?:$|[\s._-\d])/i, hint: { vendor: 'Google Pixel', label: 'Pixel', deviceType: 'mobile' } },
+  { pattern: /(?:^|[\s._-])(oneplus|oppo|realme|vivo|android)(?:$|[\s._-\d])/i, hint: { vendor: 'هاتف ذكي', label: 'Mobile', deviceType: 'mobile' } },
+];
+
+function inferFromHostname(hostName: string): HostnameHint | null {
+  const trimmed = hostName.trim();
+  if (!trimmed) return null;
+  for (const rule of HOSTNAME_RULES) {
+    if (rule.pattern.test(trimmed)) {
+      return rule.hint;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves vendor and device category by combining normalized MAC OUI and word-boundary hostname clues.
  */
 export function resolveMacVendor(mac: string, hostName: string = ''): VendorInfo {
-  if (!mac) {
+  const normalizedMac = normalizeMac(mac);
+  if (!normalizedMac) {
     return {
       vendor: 'غير محدد',
       deviceType: 'unknown',
       isRandomized: false,
-      label: 'جهاز غير معروف'
+      label: 'جهاز غير معروف',
     };
   }
 
-  const cleanMac = mac.replace(/[:-]/g, ':').toUpperCase();
-  const oui = cleanMac.slice(0, 8);
-  const isRandom = isLocallyAdministeredMac(cleanMac);
+  const oui = normalizedMac.slice(0, 8);
+  const isRandom = isLocallyAdministeredMac(normalizedMac);
+  const hostHint = inferFromHostname(hostName);
+  const ouiEntry = MAC_OUI_MAP[oui];
 
-  // Check known OUI database
-  if (MAC_OUI_MAP[oui]) {
-    const info = MAC_OUI_MAP[oui];
+  // 1. Known hardware OUI — still allow hostname to refine deviceType (e.g. Apple OUI + MacBook -> pc)
+  if (ouiEntry) {
     return {
-      vendor: info.vendor,
-      deviceType: info.defaultType,
+      vendor: ouiEntry.vendor,
+      deviceType: hostHint?.deviceType ?? ouiEntry.defaultType,
       isRandomized: false,
-      label: info.vendor
+      label: ouiEntry.vendor,
     };
   }
 
-  // If locally administered / private randomized address (iOS Private Wi-Fi, Android Random MAC, Windows Random MAC)
+  // 2. Randomized / Private MAC — do not blindly assume mobile without hostname evidence
   if (isRandom) {
-    // Check if hostname gives any clue
-    const h = hostName.toLowerCase();
-    let guessedType: 'mobile' | 'pc' | 'unknown' = 'mobile';
-    let guessedVendor = 'عنوان خاص عشوائي (Private MAC)';
-
-    if (h.includes('iphone') || h.includes('ipad') || h.includes('apple')) {
-      guessedVendor = 'Apple (عنوان خاص)';
-      guessedType = 'mobile';
-    } else if (h.includes('galaxy') || h.includes('samsung')) {
-      guessedVendor = 'Samsung (عنوان خاص)';
-      guessedType = 'mobile';
-    } else if (h.includes('xiaomi') || h.includes('redmi') || h.includes('poco')) {
-      guessedVendor = 'Xiaomi (عنوان خاص)';
-      guessedType = 'mobile';
-    } else if (h.includes('pixel')) {
-      guessedVendor = 'Google Pixel (عنوان خاص)';
-      guessedType = 'mobile';
-    } else if (h.includes('desktop') || h.includes('laptop') || h.includes('pc') || h.includes('win')) {
-      guessedVendor = 'PC (عنوان خاص)';
-      guessedType = 'pc';
-    }
-
+    const vendor = hostHint?.vendor
+      ? `${hostHint.vendor} (عنوان خاص)`
+      : 'عنوان خاص عشوائي (Private MAC)';
     return {
-      vendor: guessedVendor,
-      deviceType: guessedType,
+      vendor,
+      deviceType: hostHint?.deviceType ?? 'unknown',
       isRandomized: true,
-      label: guessedVendor
+      label: vendor,
     };
   }
 
-  // Guess from hostname if MAC OUI is not in our offline compact dictionary
-  const lowerHost = hostName.toLowerCase();
-  if (lowerHost.includes('iphone') || lowerHost.includes('ipad') || lowerHost.includes('macbook') || lowerHost.includes('apple')) {
-    return { vendor: 'Apple Inc.', deviceType: lowerHost.includes('macbook') ? 'pc' : 'mobile', isRandomized: false, label: 'Apple' };
-  }
-  if (lowerHost.includes('galaxy') || lowerHost.includes('samsung')) {
-    return { vendor: 'Samsung Electronics', deviceType: lowerHost.includes('tv') ? 'tv' : 'mobile', isRandomized: false, label: 'Samsung' };
-  }
-  if (lowerHost.includes('huawei') || lowerHost.includes('honor')) {
-    return { vendor: 'Huawei Technologies', deviceType: 'mobile', isRandomized: false, label: 'Huawei' };
-  }
-  if (lowerHost.includes('xiaomi') || lowerHost.includes('redmi') || lowerHost.includes('poco')) {
-    return { vendor: 'Xiaomi', deviceType: 'mobile', isRandomized: false, label: 'Xiaomi' };
-  }
-  if (lowerHost.includes('playstation') || lowerHost.includes('ps5') || lowerHost.includes('ps4')) {
-    return { vendor: 'Sony PlayStation', deviceType: 'console', isRandomized: false, label: 'PlayStation' };
-  }
-  if (lowerHost.includes('xbox')) {
-    return { vendor: 'Microsoft Xbox', deviceType: 'console', isRandomized: false, label: 'Xbox' };
-  }
-  if (lowerHost.includes('tv') || lowerHost.includes('oled') || lowerHost.includes('bravia')) {
-    return { vendor: 'تلفزيون ذكي', deviceType: 'tv', isRandomized: false, label: 'Smart TV' };
-  }
-  if (lowerHost.includes('pc') || lowerHost.includes('desktop') || lowerHost.includes('laptop') || lowerHost.includes('workstation')) {
-    return { vendor: 'كمبيوتر / لابتوب', deviceType: 'pc', isRandomized: false, label: 'PC / Laptop' };
+  // 3. Unknown OUI — fall back to word-boundary hostname classification
+  if (hostHint) {
+    return {
+      vendor: hostHint.vendor || 'جهاز شبكة',
+      deviceType: hostHint.deviceType,
+      isRandomized: false,
+      label: hostHint.label || hostHint.vendor || 'جهاز شبكة',
+    };
   }
 
   return {
     vendor: 'جهة غير معروفة',
     deviceType: 'unknown',
     isRandomized: false,
-    label: 'جهاز شبكة'
+    label: 'جهاز شبكة',
   };
 }
 
-/**
- * Custom Device Names Management (persisted in LocalStorage)
- */
+// ============================================================================
+// In-Memory Cached Custom Device Names (Persisted in localStorage)
+// ============================================================================
+
 const CUSTOM_NAMES_KEY = 'hmanager_custom_device_names';
+let customNamesCache: Record<string, string> | null = null;
+
+function ensureCustomNamesCache(): Record<string, string> {
+  if (customNamesCache !== null) {
+    return customNamesCache;
+  }
+
+  const next: Record<string, string> = {};
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(CUSTOM_NAMES_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+            const normKey = normalizeMac(key);
+            if (normKey && typeof val === 'string' && val.trim()) {
+              next[normKey] = val.trim();
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt storage
+    }
+  }
+
+  customNamesCache = next;
+  return customNamesCache;
+}
 
 export function getCustomDeviceNames(): Record<string, string> {
-  if (typeof localStorage === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(CUSTOM_NAMES_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+  return { ...ensureCustomNamesCache() };
 }
 
 export function getCustomDeviceName(mac: string): string {
-  if (!mac) return '';
-  const names = getCustomDeviceNames();
-  return names[mac.toUpperCase()] || '';
+  const norm = normalizeMac(mac);
+  if (!norm) return '';
+  return ensureCustomNamesCache()[norm] || '';
 }
 
 export function setCustomDeviceName(mac: string, customName: string): void {
-  if (!mac || typeof localStorage === 'undefined') return;
-  try {
-    const names = getCustomDeviceNames();
-    const upperMac = mac.toUpperCase();
-    if (customName.trim()) {
-      names[upperMac] = customName.trim();
-    } else {
-      delete names[upperMac];
-    }
-    localStorage.setItem(CUSTOM_NAMES_KEY, JSON.stringify(names));
-  } catch {
-    // Ignore storage quota errors
+  const norm = normalizeMac(mac);
+  if (!norm) return;
+
+  const cache = ensureCustomNamesCache();
+  const trimmed = customName.trim();
+  if (trimmed) {
+    cache[norm] = trimmed;
+  } else {
+    delete cache[norm];
   }
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(CUSTOM_NAMES_KEY, JSON.stringify(cache));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export function clearCustomDeviceNamesCache(): void {
+  customNamesCache = null;
 }
